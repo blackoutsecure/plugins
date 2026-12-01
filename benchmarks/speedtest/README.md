@@ -31,11 +31,10 @@ Tests generate real network traffic and can briefly use the full connection.
 Only one Speedtest measurement runs at a time.
 
 The screenshots show a real installation and measurement history. Personal
-identifiers, IP addresses, and private target details have been omitted; results
-vary by connection and provider. The Overview and Results images predate the
-latest layout.
+identifiers, IP addresses, private target details, and chart timestamps have
+been omitted or generalized; results vary by connection and provider.
 
-![Overview with a completed LibreSpeed measurement and throughput and latency gauges](screenshots/overview.png)
+![Overview with a completed LibreSpeed measurement and throughput, latency, and jitter gauges](screenshots/overview.png)
 
 ## How it works
 
@@ -489,7 +488,7 @@ not perform a separate IP-geolocation lookup.
 | M-Lab NDT7 | External IP and optional approximate coordinates from the existing Locate response; no ISP in the immediate NDT7 response. |
 | iperf3 | No public IP, ISP, or client location is supplied by the protocol. |
 
-![Results summary and recent throughput chart](screenshots/results.png)
+![Results summary with recent throughput and latency charts](screenshots/results.png)
 
 **Export CSV** downloads the complete local measurement history. **Clear
 history** clears local measurement history, including any remaining legacy
