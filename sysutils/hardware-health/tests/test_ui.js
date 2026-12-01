@@ -1,0 +1,1148 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const html = fs.readFileSync('src/opnsense/mvc/app/views/OPNsense/HardwareHealth/index.volt', 'utf8');
+const settingsForm = fs.readFileSync('src/opnsense/mvc/app/controllers/OPNsense/HardwareHealth/forms/general.xml', 'utf8');
+const model = fs.readFileSync('src/opnsense/mvc/app/models/OPNsense/HardwareHealth/HardwareHealth.xml', 'utf8');
+assert(html.includes("lang._('Hardware Health')") &&
+    html.includes('class="hw-brand-mark"') && html.includes('fa fa-microchip'));
+assert(!html.includes('Maintained by'));
+assert(html.includes("'container'") && html.includes('FreeBSD jail or jail-backed container'),
+    'the UI labels jail and VM evidence without presenting it as direct host state');
+assert(settingsForm.includes('hardwarehealth.general.device_profile') &&
+    model.includes('<cwwk_adln_sfp_n100>CWWK CW-S1/S2/S6/S8') &&
+    model.includes('<cwwk_nseries_6port>CWWK N-series 4 x I226-V + 2 x SFP+ active-cooling'),
+    'the native form and model expose the CWWK profile');
+assert(html.includes('hw-overview-grid') && html.includes('class="panel panel-default" aria-labelledby="hw-compute-title"'),
+    'overview uses native themed panels');
+assert(!html.includes('hw-tab-tables') && !html.includes('hw-open-timeline'),
+    'the standalone tables tab and redundant timeline shortcut are removed');
+const overviewMarkup = html.split('<div id="hw-overview"')[1].split('<div id="hw-details"')[0];
+const detailsMarkup = html.split('<div id="hw-details"')[1].split('<div id="hw-timeline"')[0];
+const timelineMarkup = html.split('<div id="hw-timeline"')[1].split('<div id="hw-settings"')[0];
+const settingsMarkup = html.split('<div id="hw-settings"')[1].split('<div id="hw-firmware"')[0];
+const healthLink = 'href="/ui/diagnostics/systemhealth"';
+assert(overviewMarkup.includes(healthLink) && timelineMarkup.includes(healthLink),
+    'native performance history is accessible without opening plugin settings');
+assert(overviewMarkup.includes('href="/ui/core/dashboard"') &&
+    overviewMarkup.includes('Dashboard capacity widgets') &&
+    overviewMarkup.includes('Disk and Swap usage'));
+assert(overviewMarkup.includes('id="hw-overview-diagnosis"') && !overviewMarkup.includes('id="hw-findings"'),
+    'Overview shows a diagnosis rather than listing raw findings');
+assert(!/\b(cpu_usage|memory|swap|disk_space)_(warn|critical)\b/.test(settingsForm),
+    'plugin Settings do not duplicate system usage thresholds');
+const chartLinks = [...overviewMarkup.matchAll(/class="hw-history-link" href="#([^"]+)"/g)].map(match => match[1]);
+assert.deepStrictEqual(chartLinks, ['hw-chart-title-cpu', 'hw-chart-title-thermal', 'hw-chart-title-nvme',
+    'hw-chart-title-nic', 'hw-chart-title-routing']);
+assert(chartLinks.every(id => timelineMarkup.includes(`id="${id}" tabindex="-1"`)), 'chart links target focusable Timeline titles');
+const detailLinks = [...overviewMarkup.matchAll(/class="hw-details-link(?: [^"]*)?" href="#([^"]+)"/g)]
+    .map(match => match[1]);
+assert(detailLinks.length === 5 && detailLinks.every(id => detailsMarkup.includes(`id="${id}"`)),
+    'category cards and the overflow finding link target focusable detail sections');
+assert(detailsMarkup.includes('id="hw-hardware-tables"') && detailsMarkup.includes('Temperatures & fans'));
+assert([...detailsMarkup.matchAll(/class="hw-details-link" href="#([^"]+)"/g)].every(([, id]) =>
+    new RegExp(`id="${id}"[^>]+tabindex="-1"`).test(detailsMarkup)),
+    'inventory section navigation reaches focusable sections');
+assert(!overviewMarkup.includes('id="hw-hardware-tables"') && !overviewMarkup.includes('id="hw-json"'));
+assert(timelineMarkup.includes('id="hw-events-table"'));
+assert(timelineMarkup.includes('<label for="hw-chart-interface">'),
+    'chart interface selector has a native label');
+assert(overviewMarkup.includes('Hardware at a glance') &&
+    !overviewMarkup.includes('Guest') && !timelineMarkup.includes('Guest'),
+    'telemetry titles stay consistent across environments');
+assert(overviewMarkup.includes('href="/ui/routing/configuration"') &&
+    detailsMarkup.includes('href="/ui/diagnostics/log/core/gateways"'),
+    'physical link diagnostics defer to native gateway status and logs');
+assert(settingsMarkup.includes('id="hw-json"') && settingsMarkup.includes('id="hw-csv"') &&
+    settingsMarkup.includes('id="hw-filter"') && !settingsMarkup.includes('id="hw-refresh"'));
+const firmwareMarkup = html.split('<div id="hw-firmware"')[1].split('</div>\n  </div>\n</div>')[0];
+assert(firmwareMarkup.includes('id="hw-firmware-context"') &&
+    !firmwareMarkup.includes('id="hw-firmware-check"') && !firmwareMarkup.includes('id="hw-firmware-message"'),
+    'BIOS tab contains local identity instead of catalog check controls');
+assert(settingsMarkup.includes('id="hw-firmware-check"') && settingsMarkup.includes("('Check BIOS/UEFI catalog')") &&
+    settingsMarkup.includes('id="hw-firmware-message"') && settingsMarkup.includes('<time id="hw-firmware-checked">') &&
+    !settingsMarkup.includes('id="hw-firmware-core-status"'), 'Settings owns only the BIOS catalog check and its outcome');
+assert(settingsMarkup.includes('<p id="hw-settings-firmware-selection"') &&
+    !firmwareMarkup.includes('id="hw-settings-firmware-selection"'), 'the catalog selection has its own line in Settings only');
+const draftLink = firmwareMarkup.match(/href="([^"]+)" [^>]*>\{\{ lang\._\('Open GitHub issue draft'\)/)[1];
+assert.strictEqual(draftLink,
+    'https://github.com/opnsense/plugins/issues/new?title=Hardware%20Health%20BIOS%2FUEFI%20auto-detection%20report',
+    'opening GitHub must not transmit diagnostics in the link');
+assert(settingsMarkup.includes('id="hw-catalog-diagnostics-link"') &&
+    firmwareMarkup.includes('<details class="hw-inventory-disclosure" id="hw-firmware-diagnostics">'),
+    'Settings links to the same diagnostic available beside the motherboard details');
+assert(firmwareMarkup.includes('id="hw-firmware-dates"') &&
+    firmwareMarkup.includes("('Reported firmware')") &&
+    !/<details[^>]*\bopen\b/.test(firmwareMarkup),
+    'reported firmware is visible on entry without expanding all hardware fields');
+const microcodeMarkup = firmwareMarkup.split('<section aria-labelledby="hw-microcode-title">')[1].split('</section>\n      <section')[0];
+assert(microcodeMarkup.includes('id="hw-microcode-cpu"') && microcodeMarkup.includes('id="hw-microcode-packages"') &&
+    !microcodeMarkup.includes('<details'), 'running revision and package inventory do not require expanding a disclosure');
+assert(microcodeMarkup.includes('href="/ui/core/firmware#updates"'), 'the update link opens the native page');
+assert(firmwareMarkup.includes('id="hw-firmware-source-details"') &&
+    firmwareMarkup.includes('id="hw-firmware-error-list"'),
+    'routine source notices are collapsible and collection failures are distinct');
+const dependencySectionStart = settingsMarkup.indexOf('<section id="hw-about"');
+const exportSectionStart = settingsMarkup.indexOf('<section class="hw-detail-section" aria-labelledby="hw-export-title">');
+assert(settingsMarkup.indexOf('id="hw-save"') < dependencySectionStart && dependencySectionStart < exportSectionStart,
+    'dependencies have their own section below the settings form');
+const dependencySection = settingsMarkup.slice(dependencySectionStart, exportSectionStart);
+assert(settingsMarkup.includes('href="#hw-about"') &&
+    dependencySection.includes('href="https://github.com/blackoutsecure/plugins/tree/master/sysutils/hardware-health"'),
+    'Settings links to About and the source repository');
+assert(!html.includes('var(--color_background, #fff)'), 'sticky headers must not force a light theme');
+assert(dependencySection.includes('id="hw-dependencies-status" role="status"') &&
+    ['os-hardware-health', 'sqlite3', 'curl', 'smartmontools', 'dmidecode', 'x86info', 'os-smart', 'os-dmidecode',
+        'os-cpu-microcode-intel', 'os-cpu-microcode-amd'].every(name => dependencySection.includes(`data-package="${name}"`)),
+    'About displays status and version for the package and each dependency');
+assert(dependencySection.includes('SQLite is the only required package') &&
+    dependencySection.includes('href="/ui/core/firmware#packages"') &&
+    dependencySection.includes('href="/ui/core/firmware#plugins"') &&
+    dependencySection.includes('does not install or remove them'),
+    'package actions stay on native, separately authorized pages');
+const script = html.match(/<script type="module">([\s\S]*)<\/script>/)[1];
+assert(html.includes('{% for script in hardwareScripts %}') &&
+    script.includes("from '{{ hardwareTemperatureScript }}'"),
+    'report scripts and the temperature module use the controller-provided cache keys');
+const temperatureScript = fs.readFileSync('src/opnsense/www/js/hardware-health-temperature.js', 'utf8')
+    .replace('export function', 'function');
+const withTemperature = source => temperatureScript + '\n' +
+    source.replace(/^import \{ temperatureDisplay \} from '[^']+';/m, '');
+const timelineScript = fs.readFileSync('src/opnsense/www/js/hardware-health-timeline.js', 'utf8');
+const overviewScript = fs.readFileSync('src/opnsense/www/js/hardware-health-overview.js', 'utf8');
+const inventoryScript = fs.readFileSync('src/opnsense/www/js/hardware-health-inventory.js', 'utf8');
+const firmwareEvidenceScript = fs.readFileSync('src/opnsense/www/js/hardware-health-firmware-evidence.js', 'utf8');
+const handlers = {}, texts = {}, blobs = [], officialLinks = [], appended = [], focuses = [], sortStates = [],
+    classStates = {}, accessibleNames = [], getRequests = [], renderedText = [], legends = {},
+    attrs = {}, values = {}, quickGroups = {}, copied = [], tabShows = [];
+let filter = '', hardwareFilter = '', eventsFilter = '';
+let reportDependencies, saveSettings, microcodeRequestFails = false, deferMicrocode = false;
+let deferSnapshot = false, deferFirmwareIdentity = false;
+const delayedMicrocode = [], delayedSnapshots = [], delayedFirmwareIdentity = [];
+const roots = {};
+const ajaxRequests = [];
+let firmwareResult = {status: 'not_checked', identity: {system_product: 'DEC740', bios_date: '01/02/2025'}, errors: [],
+    observation: {inventory_at: '2026-01-02T06:00:00Z', boot_method: 'UEFI', booted_at: '2025-12-24T11:00:00Z'},
+    message: 'Not checked', recommended_catalog: 'Deciso DEC700 / DEC2700',
+    selected_catalog: 'Deciso DEC700 / DEC2700', online_enabled: false};
+let microcodeResult = {
+    model: 'Intel CPU', vendor: 'Intel', vendor_source: 'boot_identity', environment: 'physical', recommendation: 'Physical CPU guidance',
+    plugin: {name: 'os-cpu-microcode-intel', version: null, status: 'not_installed'},
+    data_package: {name: 'cpu-microcode-intel', version: null, status: 'not_installed'},
+    reader: {name: 'x86info', version: null, status: 'not_installed'},
+    revisions: [], revision_status: 'reader_not_installed'
+};
+const applianceMicrocode = {
+    model: 'Intel(R) N150', vendor: 'Intel', vendor_source: 'boot_identity', environment: 'physical', recommendation: 'Matching components are installed.',
+    plugin: {name: 'os-cpu-microcode-intel', version: '1.1_1', status: 'installed'},
+    data_package: {name: 'cpu-microcode-intel', version: '20261110', status: 'installed'},
+    reader: {name: 'x86info', version: '1.31.s03_1', status: 'installed'},
+    revisions: ['0x0000000000000021'], revision_status: 'present'
+};
+const sample = {
+    meta: {generated_at: '2026-01-01T00:00:00Z', environment: 'physical', limits: {max_csv: 100}},
+    summary: {status: 'unknown', findings: []}, cpu: {cores: []}, acpi: {}, fans: [],
+    nvme: [], nic: [{name: 'ix0', status: 'active', media: '10G', counters: {}}],
+    sfp: [{interface: 'ix0', vendor: 'Intel', serial_number: '[redacted]',
+        temperature_c: '42.50', voltage_v: '3.31', receive_power_dbm: '-4.25'},
+        {interface: 'ix1', vendor: 'Untrusted Vendor <script>'}],
+    pci: [{interface: 'ix0', location: 'pci0:3:0:0', vendor_id: '8086',
+        device_id: '125c', vendor: 'Intel Corporation', device: '10GbE SFP+ controller'}],
+    board: [
+        {section: 'System Information', field: 'Manufacturer', value: 'Protectli'},
+        {section: 'System Information', field: 'Product Name', value: 'FW4B'},
+        {section: 'BIOS Information', field: 'Vendor', value: 'American Megatrends'},
+        {section: 'Processor Information', field: 'Manufacturer', value: 'GenuineIntel'},
+        {section: 'NVMe nvme0', field: 'Model', value: 'Samsung SSD 990'},
+        {section: 'NVMe nvme0', field: 'Firmware version', value: '1A'},
+        {section: 'NVMe nvme1', field: 'Model', value: 'Untrusted <script>'}
+    ], events: [], timeline: [],
+    device_profile: {
+        id: 'cwwk_nseries_6port', name: 'CWWK Intel N-series 10GbE mini firewall',
+        match_status: 'administrator_selected', facts: ['4 x Intel I226-V 2.5GbE'],
+        operating_conditions: ['Profile selection does not change thresholds.'], notes: [],
+        fan: {physical_fan: true, physical_evidence: 'Owner confirmed the factory fan is installed.',
+            tachometer_requirement: 'An attached ncthwm(4) RPM sysctl is required.'},
+        links: [{label: 'CWWK product page', url: 'https://cwwk.net/products/example'}]
+    },
+    sources: {}, errors: [{source: 'sysctl', code: 'command_not_installed',
+        message: 'sysctl is not installed', severity: 'warning'}]
+};
+function element(selector) {
+    let href = '', label = '', id = '';
+    const properties = {};
+    return {
+        selector, children: [], classes: new Set(), attributes: {},
+        get(index) { return index === 0 ? this : undefined; },
+        get label() { return label; },
+        text(value) {
+            if (value === undefined) return texts[selector] || '';
+            if (value !== undefined) {
+                texts[selector] = value;
+                label = value;
+                renderedText.push(value);
+            }
+            return this;
+        },
+        removeAttr(name) { delete attrs[selector + ':' + name]; return this; },
+        empty() {
+            this.children.length = 0;
+            if (selector.startsWith('#hw-legend-')) legends[selector] = [];
+            if (selector.startsWith('#hw-quick-')) quickGroups[selector] = [];
+            return this;
+        },
+        append(...items) { this.children.push(...items.filter(item => item?.selector)); return this; },
+        find(child) { return element(selector + ' ' + child); },
+        appendTo(target) {
+            if (selector.startsWith('<a ') && href) officialLinks.push({href, label});
+            if (legends[target.selector]) legends[target.selector].push(this);
+            if (quickGroups[target.selector]) quickGroups[target.selector].push(this);
+            if (target.children) target.children.push(this);
+            appended.push({target: typeof target === 'string' ? target : target.selector, label});
+            return this;
+        },
+        removeClass() { return this; },
+        addClass(name) {
+            this.classes.add(name);
+            classStates[selector + ':' + name] = true;
+            return this;
+        },
+        toggleClass(name, enabled) { classStates[selector + ':' + name] = enabled; return this; },
+        trigger(name) { if (name === 'focus') focuses.push(selector); return this; },
+        prop(name, value) {
+            if (value === undefined) return properties[name];
+            properties[name] = value;
+            attrs[selector + ':' + name] = value;
+            return this;
+        },
+        tab(action) { if (action === 'show') tabShows.push(selector); return this; },
+        val(value) {
+            if (value !== undefined) {
+                values[selector] = value;
+                return this;
+            }
+            return selector === '#hw-filter' ? filter : selector === '#hw-hardware-filter' ? hardwareFilter :
+                selector === '#hw-events-filter' ? eventsFilter : values[selector] || '';
+        }, data() { return 3600; },
+        attr(name, value) {
+            this.attributes[name] = value;
+            attrs[selector + ':' + name] = value;
+            if (name === 'href') href = value;
+            if (name === 'id') id = value;
+            if (name === 'aria-sort') sortStates.push(value);
+            if (name === 'aria-label') accessibleNames.push(value);
+            return this;
+        },
+        on(event, handler) { handlers[(id ? '#' + id : selector) + ':' + event] = handler; return this; }
+    };
+}
+function $(arg) {
+    if (typeof arg === 'function') { arg(); return; }
+    return typeof arg === 'string' && /^#[\w-]+$/.test(arg) ? (roots[arg] ||= element(arg)) : element(arg);
+}
+$.getJSON = url => {
+    getRequests.push(url);
+    return {done(callback) {
+    if (url === '/api/hardwarehealth/status/snapshot' && deferSnapshot) {
+        delayedSnapshots.push(callback);
+        return {fail() {}};
+    }
+    if (url === '/api/hardwarehealth/firmware/identity' && deferFirmwareIdentity) {
+        delayedFirmwareIdentity.push(callback);
+        return {fail() {}};
+    }
+    if (url === '/api/hardwarehealth/firmware/microcode' && deferMicrocode) {
+        const request = {done: callback};
+        delayedMicrocode.push(request);
+        return {fail(failCallback) { request.fail = failCallback; }};
+    }
+    if (url === '/api/hardwarehealth/firmware/microcode' && microcodeRequestFails) {
+        return {fail(callback) { callback({status: microcodeRequestFails}); }};
+    }
+    callback(url === '/api/hardwarehealth/firmware/microcode' ? microcodeResult :
+        url.includes('/firmware/') ? firmwareResult : JSON.parse(JSON.stringify(sample)));
+    return {fail() {}};
+    }};
+};
+$.ajax = request => {
+    ajaxRequests.push(request.url);
+    request.success(firmwareResult);
+    if (request.complete) request.complete();
+};
+const labelColors = [], axisLabels = [];
+const traces = [], traceColors = [];
+function drawingContext() {
+    let path = [];
+    return {
+        fillText(value, x) { labelColors.push(this.fillStyle); if (x === 38) axisLabels.push(value); },
+        beginPath() { path = []; },
+        moveTo() { path.push('move'); },
+        lineTo() { path.push('line'); },
+        stroke() {
+            if (this.lineWidth === 1.8) {
+                traces.push(path);
+                traceColors.push(this.strokeStyle);
+            }
+        },
+        fillRect() {}, clearRect() {}, drawImage() {}, arc() {}, fill() {}, setTransform() {}, setLineDash() {}
+    };
+}
+let plotBuilds = 0, canvasWidth = 700, themeColor = 'rgb(40, 40, 40)';
+let seriesColors = {primary: 'rgb(33, 85, 104)', secondary: 'rgb(92, 63, 130)'};
+let themeLoaded;
+const window = {devicePixelRatio: 2};
+const document = {
+    addEventListener(event, callback, capture) { if (event === 'load' && capture) themeLoaded = callback; },
+    createElement(tag) {
+        if (tag === 'canvas') {
+            plotBuilds++;
+            return {getContext: drawingContext};
+        }
+        return {click() {}};
+    },
+    getElementById(id) {
+        if ([...chartLinks, ...detailLinks].includes(id)) {
+            return {focus() {
+                assert.strictEqual(tabShows.at(-1), detailLinks.includes(id) ? '#hw-tab-details' : '#hw-tab-timeline');
+                focuses.push(id);
+            }};
+        }
+        return {clientWidth: canvasWidth, getContext: drawingContext};
+    }
+};
+const context = {$, document, window, navigator: {clipboard: {writeText(value) {
+    copied.push(value);
+    return Promise.resolve();
+}}}, Blob, Date, Number, Math, Object, Array, String,
+    getComputedStyle(node) { return {color: seriesColors[node?.attributes?.['data-tone']] || themeColor, fontFamily: 'sans-serif'}; },
+    URL: {createObjectURL(blob) { blobs.push(blob); return 'blob:test'; }, revokeObjectURL() {}},
+    setTimeout() {}, initHwSettings(save, callback) { saveSettings = save; reportDependencies = callback; },
+    saveFormToEndpoint(url, form, callback) { callback(); }, ajaxCall(url, data, callback) { callback({status: 'ok'}); }};
+function runUi() {
+    vm.runInNewContext([timelineScript, overviewScript, inventoryScript, firmwareEvidenceScript, withTemperature(script)]
+        .join('\n'), {...context});
+}
+const leaves = element => [element.label, ...element.children.flatMap(leaves)];
+const sectionText = selector => leaves(roots[selector]);
+const inventoryTables = () => roots['#hw-hardware-tables'].children;
+const inventoryTable = name => inventoryTables().find(table => table.children[0].label === name);
+const platformValue = (name, value) => roots['#hw-platform'].children.some(row =>
+    row.children[0].label === name && row.children[1].label === value);
+const quickRow = (group, title) => quickGroups['#hw-quick-' + group]
+    .find(row => row.children[0].children[0].label === title);
+const quickValue = (group, title) => quickRow(group, title).children[0].children[1].label;
+const quickNote = (group, title) => quickRow(group, title).children.find(part => part.selector.includes('hw-overview-caption'))?.label;
+const quickFlag = (group, title) => quickRow(group, title).children[0].children[0].children[0]?.children[1].label.trim();
+runUi();
+assert(texts['#hw-device-profile-status'].includes('Administrator-selected profile'));
+assert(texts['#hw-device-profile-fan'].includes('Installed (owner-confirmed)'));
+assert(appended.some(item => item.target === '#hw-device-profile-facts' &&
+    item.label === '4 x Intel I226-V 2.5GbE'));
+assert(officialLinks.some(link => link.label === 'CWWK product page' &&
+    link.href.startsWith('https://cwwk.net/')));
+assert(renderedText.includes('42.5 °C') && renderedText.includes('-4.25 dBm'),
+    'SFP DOM values are shown with units when the native driver exposes them');
+assert.strictEqual(ajaxRequests.length, 0, 'page load must not check online');
+for (const id of chartLinks) {
+    let prevented = false;
+    handlers['.hw-history-link:click'].call({hash: '#' + id, getAttribute: () => null},
+        {preventDefault() { prevented = true; }});
+    assert(prevented && focuses.at(-1) === id, 'history links open Timeline and focus the selected chart');
+}
+for (const id of detailLinks) {
+    let prevented = false;
+    handlers['.hw-details-link:click'].call({hash: '#' + id}, {preventDefault() { prevented = true; }});
+    assert(prevented && focuses.at(-1) === id, 'category links open Devices & Inventory and focus the matching section');
+}
+assert(['Hardware Identity', 'Interface Status', 'PCI Network', 'SFP'].every(name =>
+    inventoryTable(name)?.prop('open') === false), 'technical tables are collapsed initially');
+assert(appended.some(item => item.target === '#hw-events-table' && item.label === 'Events'));
+assert(!inventoryTable('Events'));
+hardwareFilter = 'intel corporation';
+handlers['#hw-hardware-filter:input']();
+assert.deepStrictEqual(inventoryTables().map(table => table.children[0].label), ['PCI Network']);
+assert(inventoryTable('PCI Network').prop('open'), 'search exposes only matching evidence, already opened');
+assert.strictEqual(texts['#hw-inventory-search-status'], '1 matching row');
+hardwareFilter = 'no rows match this';
+handlers['#hw-hardware-filter:input']();
+assert.strictEqual(texts['#hw-inventory-search-status'], 'No matching inventory rows.');
+assert.strictEqual(inventoryTables().length, 0);
+hardwareFilter = '';
+handlers['#hw-hardware-filter:input']();
+assert.strictEqual(inventoryTable('PCI Network').prop('open'), false, 'clearing search returns to compact inventory');
+handlers['a[href="#hw-settings"]:shown.bs.tab']();
+assert.strictEqual(texts['#hw-microcode-message'], 'Physical CPU guidance');
+assert.strictEqual(texts['#hw-about-cpu-source'], 'Intel / CPU boot identity');
+assert.strictEqual(texts['#hw-about-intel'], 'Matches CPU');
+assert.strictEqual(texts['#hw-about-amd'], 'Not applicable');
+assert.strictEqual(texts['#hw-about-revision'], 'Not read: x86info is not installed');
+assert.strictEqual(classStates['#hw-microcode-plugins:hidden'], false, 'supported missing plugins point to native Plugins');
+handlers['#hw-about-microcode-link:click']({preventDefault() {}});
+assert.strictEqual(tabShows.at(-1), '#hw-tab-firmware');
+assert.strictEqual(focuses.at(-1), '#hw-microcode-title');
+const requestsBeforeReload = getRequests.length;
+handlers['#hw-evidence-retry:click']();
+assert.deepStrictEqual(getRequests.slice(requestsBeforeReload), [
+    '/api/hardwarehealth/status/snapshot', '/api/hardwarehealth/firmware/microcode'
+], 'reload uses the saved snapshot and microcode GETs, not an update check');
+assert(texts['#hw-settings-firmware-recommendation'].includes('Auto-detected catalog: Deciso DEC700 / DEC2700'));
+assert(texts['#hw-settings-firmware-recommendation'].includes('Online checks are off'));
+assert(!texts['#hw-settings-firmware-recommendation'].includes('Catalog selection'));
+assert.strictEqual(texts['#hw-settings-firmware-selection'], 'Catalog selection: Deciso DEC700 / DEC2700.');
+assert.strictEqual(texts['#hw-catalog-identity'], 'System: DEC740');
+assert.strictEqual(texts['#hw-firmware-boot-mode'], 'UEFI');
+assert.strictEqual(texts['#hw-firmware-uefi'], 'Not reported', 'booting in UEFI does not populate an unreported capability flag');
+assert.strictEqual(texts['#hw-firmware-age'], '365 days between reported BIOS release and inventory read.');
+assert.strictEqual(classStates['#hw-firmware-dates:hidden'], false);
+assert(attrs['#hw-firmware-boot-mark:x1'] > 6 && attrs['#hw-firmware-boot-mark:x1'] < 194,
+    'only a boot within the observed time window is marked on the chart');
+assert.strictEqual(texts['#hw-firmware-fields-system'], '1 / 5 reported');
+assert.strictEqual(texts['#hw-firmware-fields-board'], '0 / 3 reported');
+const recognized = firmwareResult;
+firmwareResult = {...recognized, recommended_catalog: null, selected_catalog: 'Auto-detect',
+    identity: {bios_vendor: 'PRIVATE-VENDOR', bios_version: 'PRIVATE-VERSION', uefi_supported: true,
+        bios_date: '02/30/2025'},
+    errors: [{source: 'dmidecode', code: 'collector_failed', message: 'PRIVATE RAW LOG 192.0.2.7'},
+        {source: 'PRIVATE-UNKNOWN-SOURCE', code: 'PRIVATE-PAYLOAD'}]};
+saveSettings();
+assert(texts['#hw-settings-firmware-recommendation'].includes('BIOS vendor alone cannot identify the board'));
+assert(texts['#hw-catalog-identity'].includes('PRIVATE-VENDOR'), 'the actual BIOS vendor stays on the local page');
+assert.strictEqual(classStates['#hw-firmware-dates:hidden'], true, 'invalid release dates cannot produce a span');
+assert.strictEqual(texts['#hw-firmware-date-note'], 'No usable BIOS release date was reported.');
+assert.strictEqual(texts['#hw-firmware-fields-bios'], '4 / 6 reported', 'coverage measures reported fields, not validity or health');
+const tabsBeforeDiagnostics = tabShows.length;
+handlers['#hw-catalog-diagnostics-link:click']({preventDefault() {}});
+assert.deepStrictEqual(tabShows.slice(tabsBeforeDiagnostics), ['#hw-tab-firmware']);
+assert.strictEqual(attrs['#hw-firmware-diagnostics:open'], true);
+assert.strictEqual(focuses.at(-1), '#hw-firmware-diagnostics > summary');
+assert(renderedText.includes('Supported'), 'present UEFI capability displays a readable value');
+handlers['#hw-catalog-copy:click']();
+assert(copied[0].includes('Outcome: System and motherboard model not reported') &&
+    copied[0].includes('Motherboard model: Not reported') && copied[0].includes('BIOS version: Reported') &&
+    copied[0].includes('UEFI capability (not boot mode): Reported') && copied[0].includes('dmidecode: Collector failed'));
+assert(!/PRIVATE|192\.0\.2\.7/.test(copied[0]), 'a copied report includes only allowlisted diagnostic facts');
+assert.strictEqual(ajaxRequests.length, 0, 'viewing or copying diagnostic text never starts a check or sends anything');
+firmwareResult = recognized;
+saveSettings();
+handlers['#hw-firmware-settings-link:click']({preventDefault() {}});
+assert.strictEqual(tabShows.at(-1), '#hw-tab-settings');
+assert.strictEqual(focuses.at(-1), '#hw-settings-firmware-title');
+const originalMicrocode = microcodeResult;
+microcodeResult = applianceMicrocode;
+const beforeInstalledMicrocode = renderedText.length;
+saveSettings();
+const installedMicrocodeText = renderedText.slice(beforeInstalledMicrocode);
+for (const value of ['Intel(R) N150', '0x21', 'os-cpu-microcode-intel', '1.1_1', 'cpu-microcode-intel', '20261110', 'x86info', '1.31.s03_1']) {
+    assert(installedMicrocodeText.includes(value), 'render the physical firewall reading: ' + value);
+}
+assert.strictEqual(texts['#hw-microcode-message'], '', 'installed package details need no duplicate announcement');
+assert.strictEqual(classStates['#hw-microcode-data:hidden'], false);
+assert.strictEqual(classStates['#hw-microcode-updates-link:hidden'], false);
+assert.strictEqual(classStates['#hw-microcode-plugins:hidden'], true);
+assert.strictEqual(texts['#hw-about-revision'], '0x21', 'running microcode is displayed separately from package versions');
+const { model: cpuModel, vendor: cpuVendor, vendor_source: cpuSource, environment: cpuEnvironment } = applianceMicrocode;
+sample.cpu_identity = {model: cpuModel, vendor: cpuVendor, vendor_source: cpuSource, environment: cpuEnvironment};
+sample.sources.sampler = 'present';
+microcodeResult = null;
+saveSettings();
+assert.strictEqual(texts['#hw-about-amd'], 'Not applicable', 'a valid saved snapshot still identifies the CPU on a read failure');
+assert.strictEqual(texts['#hw-about-revision'], 'Not available', 'the fallback does not claim a freshly read revision');
+assert.strictEqual(classStates['#hw-microcode-data:hidden'], true, 'failed refresh does not show stale data');
+assert.strictEqual(classStates['#hw-microcode-updates-link:hidden'], true);
+microcodeRequestFails = 403;
+saveSettings();
+assert.strictEqual(texts['#hw-about-intel'], 'Access denied', 'a denied read is not replaced with the snapshot fallback');
+assert.strictEqual(texts['#hw-settings-microcode-recommendation'], 'This account cannot view CPU microcode evidence.');
+microcodeRequestFails = false;
+delete sample.cpu_identity;
+sample.sources.sampler = 'unavailable';
+microcodeResult = {environment: 'physical'};
+saveSettings();
+assert.strictEqual(texts['#hw-settings-microcode-recommendation'], 'Waiting for a sample using the applied settings.');
+assert.strictEqual(texts['#hw-about-amd'], 'CPU vendor not verified');
+delete sample.sources.sampler;
+microcodeRequestFails = 500;
+saveSettings();
+assert(texts['#hw-microcode-message'].includes('Reload saved readings to retry'));
+microcodeRequestFails = false;
+microcodeResult = {...originalMicrocode, environment: 'physical', revision_status: 'reader_unavailable'};
+const beforeMissingReader = appended.length;
+saveSettings();
+assert(appended.slice(beforeMissingReader).some(item =>
+    item.label === 'Not read: x86info command unavailable'));
+microcodeResult = {...originalMicrocode, model: 'AMD Ryzen 5', vendor: 'AMD', vendor_source: 'processor_model',
+    plugin: {name: 'os-cpu-microcode-amd', version: null, status: 'not_installed'}};
+saveSettings();
+assert.strictEqual(texts['#hw-about-intel'], 'Not applicable');
+assert.strictEqual(texts['#hw-about-amd'], 'Matches CPU');
+assert.strictEqual(texts['#hw-about-cpu-source'], 'AMD / Processor model');
+const amdMicrocode = microcodeResult;
+microcodeResult = {...originalMicrocode, vendor: null, vendor_source: 'conflicting', plugin: null};
+saveSettings();
+assert.strictEqual(texts['#hw-about-intel'], 'CPU vendor not verified');
+assert.strictEqual(texts['#hw-about-amd'], 'CPU vendor not verified');
+assert(texts['#hw-settings-microcode-recommendation'].includes('CPU identity readings disagree'));
+deferMicrocode = true;
+reportDependencies({smartmontools: true, dmidecode: true, curl: true});
+reportDependencies({smartmontools: true, dmidecode: true, curl: true});
+deferMicrocode = false;
+delayedMicrocode[1].done(originalMicrocode);
+delayedMicrocode[0].done(amdMicrocode);
+assert.strictEqual(texts['#hw-about-intel'], 'Matches CPU',
+    'a dependency recheck refreshes CPU guidance and ignores stale responses');
+microcodeResult = originalMicrocode;
+handlers['a[href="#hw-firmware"]:shown.bs.tab']();
+assert(texts['#hw-firmware-status'].startsWith('Not checked'));
+assert.strictEqual(classStates['#hw-firmware-release:hidden'], true, 'no empty release panel before a check');
+assert.strictEqual(classStates['#hw-firmware-sources:hidden'], true, 'no empty vendor links section');
+assert.strictEqual(ajaxRequests.length, 0, 'viewing identity must remain offline');
+firmwareResult = {
+    status: 'update_available', message: 'New release listed', checked_at: new Date().toISOString(),
+    identity: {system_product: 'FW4B'}, errors: [],
+    vendor: {website: 'https://protectli.com/', support: 'javascript:alert(1)', firmware: 'https://kb.protectli.com/'},
+    latest: {version: 'TEST020', released_at: '2024-10-03', bios_date: '09/09/2024',
+        notes: '<img src=x onerror=alert(1)> Vendor text is not HTML'}
+};
+handlers['#hw-firmware-check:click']();
+assert.deepStrictEqual(ajaxRequests, ['/api/hardwarehealth/firmware/check']);
+assert(texts['#hw-firmware-status'].startsWith('New BIOS/UEFI update available'));
+assert(texts['#hw-firmware-message'].includes('New release listed'));
+assert(!texts['#hw-firmware-message'].includes('dmidecode'));
+assert.strictEqual(texts['#hw-firmware-notes'], firmwareResult.latest.notes);
+assert.strictEqual(classStates['#hw-firmware-release:hidden'], false);
+assert.strictEqual(classStates['#hw-firmware-release-notes:hidden'], false);
+assert.strictEqual(classStates['#hw-firmware-sources:hidden'], false);
+assert.strictEqual(texts['#hw-firmware-age'], '365 days between reported BIOS release and inventory read.',
+    'a manually checked release does not replace the offline date evidence');
+firmwareResult = {status: 'manual_review', message: 'Verify the hardware revision', errors: [], check_opnsense: true,
+    latest: {version: '2', released_at: '2024-03', bios_date: '', notes: 'A8 v2 only',
+        source: 'https://docs.opnsense.org/hardware/bios.html'}};
+handlers['#hw-firmware-check:click']();
+assert.deepStrictEqual(ajaxRequests, Array(2).fill('/api/hardwarehealth/firmware/check'),
+    'even a stale BIOS response must not trigger an OPNsense software check');
+assert(!texts['#hw-firmware-notes'].includes('Vendor text'), 'old release notes must be cleared');
+assert.strictEqual(texts['#hw-firmware-latest'], 'Catalog version: 2 — released 2024-03');
+assert(officialLinks.some(link => link.href === 'https://docs.opnsense.org/hardware/bios.html'));
+assert.strictEqual(quickNote('compute', 'Hottest CPU core'), 'Unavailable — see data-source health');
+assert.strictEqual(texts['#hw-updated'], 'Last updated: ' + new Date(sample.meta.generated_at).toLocaleString());
+assert.strictEqual(texts['#hw-history-note'], 'No samples in selected range.');
+assert(officialLinks.some(link => link.href === 'https://kb.protectli.com/' && link.label === 'Protectli official support'));
+assert(officialLinks.some(link => link.href === 'https://www.intel.com/content/www/us/en/support.html'));
+assert(officialLinks.some(link => link.href === 'https://www.samsung.com/us/support/'));
+assert(!officialLinks.some(link => link.href.includes('Untrusted') || link.href.includes('PRIVATE')));
+const sortCount = sortStates.length;
+inventoryTable('Hardware Identity').prop('open', true);
+handlers['#hw-sort-0-section:click']();
+assert(sortStates.slice(sortCount).includes('ascending'), 'sorting exposes its direction to assistive technology');
+assert.strictEqual(focuses[focuses.length - 1], '#hw-sort-0-section', 'sorting retains keyboard focus');
+assert(inventoryTable('Hardware Identity').prop('open'), 'sorting keeps the selected evidence table open');
+assert.strictEqual(inventoryTable('SFP').prop('open'), false, 'sorting does not open unrelated tables');
+handlers['#hw-sort-0-section:click']();
+assert(sortStates.includes('descending'));
+firmwareResult = {status: 'not_checked', identity: {}, errors: [
+    {source: 'dmidecode', code: 'disabled', severity: 'info', message: 'Extended DMI identity reads are disabled'},
+    {source: 'smbios', code: 'collector_failed', severity: 'error', message: 'Actual read failed'}
+]};
+reportDependencies({smartmontools: false, dmidecode: false, curl: true});
+const previous = appended.length;
+saveSettings();
+assert(appended.slice(previous).some(item => item.target === '<li></li>' &&
+    item.label.includes('dmidecode: Disabled')));
+assert(appended.slice(previous).some(item => item.target === '<li></li>' &&
+    item.label.includes('Extended DMI identity reads are disabled')));
+assert(appended.slice(previous).some(item => item.target === '<li></li>' &&
+    item.label === 'smbios: Collector failed'));
+assert(appended.slice(previous).some(item => item.target === '<li></li>' &&
+    item.label.includes('Actual read failed')));
+assert.strictEqual(classStates['#hw-firmware-source-details:hidden'], false,
+    'non-failure source details are available in a disclosure');
+assert.strictEqual(classStates['#hw-firmware-errors:hidden'], false,
+    'collection failures remain prominent');
+const beforeManualIssues = sectionText('#hw-firmware-error-list');
+firmwareResult = {status: 'failed', message: 'Catalog unavailable', errors: [
+    {source: 'catalog', code: 'collector_failed', severity: 'error', message: 'Catalog connection timed out'}
+]};
+handlers['#hw-firmware-check:click']();
+assert.deepStrictEqual(sectionText('#hw-firmware-error-list'), beforeManualIssues,
+    'a failed manual catalog check does not overwrite local source diagnostics');
+assert(sectionText('#hw-catalog-issue-list').includes('Catalog connection timed out'));
+assert.strictEqual(classStates['#hw-catalog-issues:hidden'], false);
+assert.strictEqual(classStates['#hw-firmware-release:hidden'], true, 'results without a release hide prior notes');
+assert.strictEqual(texts['#hw-firmware-notes'], '');
+firmwareResult = recognized;
+handlers['#hw-json:click']();
+handlers['#hw-csv:click']();
+filter = 'no rows match this';
+handlers['#hw-csv:click']();
+filter = '';
+sample.meta.generated_at = '2026-01-02T00:00:00Z';
+sample.meta.sampling = {enabled: true, interval_seconds: 60, retention_days: 7};
+sample.meta.limits.max_json = 4;
+const reading = (timestamp, crc0, crc1) => ({
+    timestamp, cpu: {cores: [{name: 'dev.cpu.0.temperature', temperature_c: 42}]},
+    resources: {default_route_interfaces: ['ix0']},
+    acpi: {temperature: 43}, thermal: [{name: 'dev.pchtherm.0.temperature', temperature_c: 52}],
+    nvme: [{device: '/dev/nvme0', temperature_c: 38, sensors: {'1': 39}}],
+    nic: [{name: 'ix0', status: 'active', counters: {crc_errs: crc0}},
+        {name: 'ix1', status: 'no carrier', counters: {crc_errs: crc1}}]
+});
+sample.timeline = [
+    reading('2026-01-01T22:59:50Z', 10, 8),
+    reading('2026-01-01T23:00:50Z', 12, 8),
+    reading('2026-01-01T23:01:50Z', 1, 11),
+    reading(sample.meta.generated_at, 8, 14)
+];
+sample.events = [
+    {timestamp: sample.meta.generated_at, source: 'beep', kind: 'beep', severity: 'info', message: '\tbeep'},
+    {timestamp: '2026-01-01T23:30:00Z', source: 'dmesg', kind: 'thermal', severity: 'warning', message: 'Thermal clue'},
+    {timestamp: '2026-01-01T22:00:00Z', source: 'beep', kind: 'beep', severity: 'info', message: 'outside range'}
+];
+sample.routing = {
+    status: 'present', default_route_interfaces: ['ix0'],
+    interfaces: [
+        {interface: 'ix0', assignment: 'wan', current_default_route: true, role: 'active_route',
+            gateways: [{name: 'WAN_GW', group: 'WAN_FAILOVER', tier: 1}]},
+        {interface: 'igc3', assignment: 'opt1', current_default_route: false, role: 'backup_gateway',
+            gateways: [{name: 'HOTSPOT_DHCP', group: 'WAN_FAILOVER', tier: 2}]}
+    ]
+};
+const traceStart = traces.length;
+saveSettings();
+assert.strictEqual(texts['#hw-history-note'], '3 stored samples in this range');
+assert(texts['#hw-history-status'].includes('7-day local retention'));
+assert(!texts['#hw-history-status'].includes('sample limit'),
+    'a sample outside the window does not mean the display was capped inside it');
+assert.deepStrictEqual(traces[traceStart], ['move', 'line', 'move'], 'a missed interval breaks the temperature trace');
+const legendValue = (kind, name) => legends['#hw-legend-' + kind]
+    .find(entry => entry.children.some(child => child.label === name + ':'))?.children.at(-1).label;
+assert.strictEqual(legendValue('cpu', 'Core 0'), '42.0 °C');
+assert.strictEqual(legendValue('thermal', 'dev.pchtherm.0.temperature'), '52.0 °C');
+assert.strictEqual(legendValue('nvme', 'nvme0 sensor 1'), '39.0 °C');
+assert.strictEqual(legendValue('routing', 'WAN / ix0'), 'Current default route');
+assert.strictEqual(legendValue('routing', 'OPT1 / igc3'), 'Not default route');
+assert(appended.some(item => item.target === '#hw-chart-interface' &&
+    item.label === 'WAN / ix0 — current default route'),
+    'fault-history interface labels include active-route context');
+assert.strictEqual(legendValue('nic', 'CRC errors'), '—', 'do not attribute errors across a sampling gap');
+assert(texts['#hw-tooltip'].includes('1 event: Beep'), 'a timestamped event is inspectable without showing raw log text');
+eventsFilter = 'no events match this';
+const beforeEventFilter = renderedText.length;
+const hardwareBeforeEvents = inventoryTables()[0];
+handlers['#hw-events-filter:input']();
+assert(renderedText.slice(beforeEventFilter).includes('No matching data'), 'event filter narrows the timeline table');
+assert.strictEqual(inventoryTables()[0], hardwareBeforeEvents, 'event filter leaves hardware tables untouched');
+eventsFilter = '';
+handlers['#hw-events-filter:input']();
+const countedSnapshot = structuredClone(sample);
+const boardRows = countedSnapshot.board;
+let inventoryReads = 0;
+Object.defineProperty(countedSnapshot, 'board', {
+    get() { inventoryReads++; return boardRows; }
+});
+deferSnapshot = true;
+saveSettings();
+deferSnapshot = false;
+delayedSnapshots.pop()(countedSnapshot);
+const readsAfterRefresh = inventoryReads;
+handlers['.hw-window:click'].call({});
+assert.strictEqual(inventoryReads, readsAfterRefresh, 'changing the History window does not revisit inventory data');
+const buildsAfterRefresh = plotBuilds;
+const hover = x => handlers['.hw-chart:pointermove'].call({
+    getBoundingClientRect() { return {left: 0, width: canvasWidth}; }
+}, {clientX: x});
+hover(44);
+assert.strictEqual(legendValue('nic', 'CRC errors'), '2', 'first visible point uses the immediately preceding sample');
+handlers['.hw-chart:pointerleave']();
+assert.strictEqual(legendValue('nic', 'CRC errors'), '—', 'leaving a chart restores the pinned reading');
+const cursor = value => handlers['#hw-cursor:input'].call({value});
+cursor('1');
+assert.strictEqual(legendValue('nic', 'CRC errors'), '—', 'a counter reset is missing, not zero');
+assert.strictEqual(attrs['#hw-cursor:aria-valuetext'], new Date(sample.timeline[2].timestamp).toLocaleString());
+cursor('2');
+assert(texts['#hw-tooltip'].includes('No nearby saved sample') && texts['#hw-tooltip'].includes('Thermal'));
+assert.strictEqual(legendValue('cpu', 'Core 0'), '—', 'an event in a history gap does not show a distant temperature');
+assert.strictEqual(plotBuilds, buildsAfterRefresh, 'hover must not rebuild any base plots');
+handlers['#hw-chart-interface:change'].call({value: 'ix1'});
+cursor('0');
+assert.strictEqual(legendValue('nic', 'CRC errors'), '0', 'zero in the selected interface is distinct from missing');
+sample.timeline.shift();
+saveSettings();
+assert.strictEqual(values['#hw-chart-interface'], 'ix1', 'applying settings preserves a still-available interface selection');
+sample.meta.limits.max_json = 3;
+saveSettings();
+assert(texts['#hw-history-status'].includes('Snapshot sample limit reached (3)'));
+const buildsBeforeResize = plotBuilds;
+canvasWidth = 600;
+handlers['a[href="#hw-timeline"]:shown.bs.tab']();
+assert.strictEqual(plotBuilds, buildsBeforeResize + 5, 'resize must rebuild plots');
+themeColor = 'rgb(235, 235, 235)';
+handlers['a[href="#hw-timeline"]:shown.bs.tab']();
+assert.strictEqual(plotBuilds, buildsBeforeResize + 10, 'theme color changes must rebuild plots');
+assert(labelColors.includes(themeColor), 'chart labels must use the active theme text color');
+const priorPaint = traceColors.length;
+const beforeStylesheet = plotBuilds;
+seriesColors = {primary: 'rgb(124, 191, 212)', secondary: 'rgb(187, 157, 224)'};
+themeLoaded({target: {rel: 'stylesheet', href: '/ui/themes/opnsense-dark/build/css/main.css'}});
+assert.strictEqual(plotBuilds, beforeStylesheet + 5, 'the native theme stylesheet load repaints cached charts without resizing');
+assert(Object.values(seriesColors).every(color => traceColors.slice(priorPaint).includes(color)),
+    'the canvas traces use the same computed colors as the legend');
+const beforeFahrenheit = axisLabels.length;
+sample.meta.temperature_display_unit = 'fahrenheit';
+saveSettings();
+assert.strictEqual(texts['.hw-temperature-unit'], '°F');
+assert.strictEqual(legendValue('cpu', 'Core 0'), '107.6 °F');
+assert.strictEqual(legendValue('thermal', 'dev.pchtherm.0.temperature'), '125.6 °F');
+assert.strictEqual(legendValue('nvme', 'nvme0 sensor 1'), '102.2 °F');
+assert(axisLabels.slice(beforeFahrenheit).includes(new Intl.NumberFormat().format(107)), 'axes scale in the selected unit');
+cursor('1');
+assert.strictEqual(legendValue('nic', 'CRC errors'), '3', 'the temperature preference does not affect counter plots');
+handlers['#hw-json:click']();
+handlers['#hw-csv:click']();
+delete sample.meta.temperature_display_unit;
+
+sample.meta.environment = 'virtual';
+sample.cpu.cores = [];
+sample.acpi = {};
+sample.nvme = [];
+sample.nic = [];
+sample.sfp = [];
+sample.thermal = [];
+sample.board = [
+    {section: 'System Information', field: 'Manufacturer', value: 'Protectli'},
+    {section: 'System Information', field: 'Product Name', value: 'FW4B'}
+];
+sample.firmware_identity = {system_manufacturer: 'Protectli', system_product: 'FW4B'};
+sample.sources = {virtualization: 'present', sysctl: 'present', cpu_temperature: 'not_exposed',
+    acpi: 'not_exposed', platform_thermal: 'not_exposed', nvme: 'not_exposed',
+    nic: 'not_exposed', sampler: 'not_exposed'};
+sample.errors = [
+    {source: 'cpu_temperature', code: 'not_exposed', message: 'Temperature is not exposed', severity: 'info'},
+    {source: 'sampler', code: 'not_exposed', message: 'No history', severity: 'info'}
+];
+microcodeResult = {...originalMicrocode, environment: 'virtual', recommendation: 'Host-managed',
+    revision_status: 'host_managed'};
+saveSettings();
+assert.strictEqual(quickNote('compute', 'Hottest CPU core'), 'Not exposed on this platform');
+assert.strictEqual(quickNote('cooling', 'ACPI temperature'), 'Not exposed on this platform');
+assert.strictEqual(quickNote('storage', 'Hottest NVMe drive'), 'Not exposed on this platform');
+assert.strictEqual(quickNote('network', 'Link health'), 'Not exposed on this platform');
+assert.strictEqual(texts['#hw-overview-state'], 'Some hardware status is unknown');
+assert(texts['#hw-about-smart-guidance'].includes('No NVMe controller was reported'));
+assert(texts['#hw-about-x86info-guidance'].includes('on the host'));
+assert.strictEqual(texts['#hw-about-intel'], 'Host managed');
+assert.strictEqual(texts['#hw-about-amd'], 'Host managed');
+assert.strictEqual(classStates['#hw-microcode-data:hidden'], false, 'guest diagnostic details remain available');
+assert.strictEqual(classStates['#hw-microcode-plugins:hidden'], true, 'do not direct guests to install host microcode');
+assert.strictEqual(classStates['#hw-microcode-updates-link:hidden'], true);
+const sourceRows = sectionText('#hw-sources');
+assert(sourceRows.includes('cpu_temperature') && sourceRows.includes('Temperature is not exposed'));
+assert(sourceRows.includes('sampler') && sourceRows.includes('No history'));
+assert(inventoryTable('Hardware Identity') && !inventoryTable('Interface Status'),
+    'empty technical tables do not compete with reported inventory');
+assert(accessibleNames.includes('Sort Hardware Identity by section'));
+assert(accessibleNames.includes('Copy Hardware Identity row: System Information / Manufacturer'));
+
+microcodeResult = originalMicrocode;
+reportDependencies({smartmontools: true, dmidecode: true, curl: true});
+assert(texts['#hw-settings-microcode-recommendation'].includes('Virtualization readings disagree'),
+    'conflicting environment reports cannot recommend host microcode');
+assert.strictEqual(classStates['#hw-microcode-plugins:hidden'], true);
+microcodeResult = {...applianceMicrocode, environment: 'virtual', recommendation: 'Host-managed'};
+const beforeGuestPackages = renderedText.length;
+reportDependencies({smartmontools: true, dmidecode: true, curl: true});
+const guestPackages = renderedText.slice(beforeGuestPackages);
+assert(guestPackages.includes('cpu-microcode-intel') && guestPackages.includes('20261110') &&
+    guestPackages.includes('Managed by the underlying host') && !guestPackages.includes('0x21'),
+    'local packages in a VM do not establish the host’s running revision');
+assert.strictEqual(classStates['#hw-microcode-updates-link:hidden'], true);
+microcodeResult = {...originalMicrocode, environment: 'virtual', recommendation: 'Host-managed',
+    revision_status: 'host_managed'};
+
+sample.sources.sysctl = 'collector_failed';
+sample.errors.push({source: 'sysctl', code: 'collector_failed', message: 'Read failed', severity: 'error'});
+saveSettings();
+assert.strictEqual(quickNote('compute', 'Hottest CPU core'), 'Unavailable — see data-source health',
+    'a failed source must not look like a missing guest sensor');
+
+sample.sources.sysctl = 'present';
+sample.errors = [];
+delete sample.sources.cpu_temperature;
+sample.sources.nvme = 'present';
+sample.sources['nvme:nvme0'] = 'collector_failed';
+saveSettings();
+assert.strictEqual(quickNote('compute', 'Hottest CPU core'), 'No data reported — see data-source health',
+    'missing source metadata is not proof that a sensor is unexposed');
+assert.strictEqual(quickNote('storage', 'Hottest NVMe drive'), 'Unavailable — see data-source health');
+assert(texts['#hw-about-smart-guidance'].includes('controller was found, but health readings are unavailable'),
+    'a failed health read does not hide a discovered controller');
+
+sample.cpu.cores = [{name: 'cpu0', temperature_c: 58}];
+sample.cpu.temperature_limits_c = {'0': 105};
+sample.cpu.temperature_headroom_c = {'0': 25};
+sample.fans = [{name: 'dev.monitor.0.fan1_rpm', rpm: 1850, activity: 'active'}];
+sample.summary = {...sample.summary, status: 'critical', cpu: {status: 'warning', min_c: 58, avg_c: 58}, nvme: {status: 'critical'}};
+sample.summary.fan = {status: 'ok'};
+sample.acpi = {temperature: 51};
+sample.nvme = [{device: '/dev/nvme0', temperature_c: 42, critical_warning: 0,
+    health_counters: {available_spare_percent: 8, spare_threshold_percent: 10, percentage_used: 108, media_errors: 0}}];
+sample.nic = [{name: 'ix0', status: 'active', media: '10G', counters: {crc_errs: 7},
+    fault_deltas: {crc_errs: 2}}];
+sample.resources = {logical_cpus: 4, default_route_interfaces: ['ix0']};
+sample.routing = {
+    status: 'present', default_route_interfaces: ['ix0'],
+    interfaces: [
+        {interface: 'ix0', assignment: 'wan', current_default_route: true, role: 'active_route',
+            gateways: [{name: 'WAN_GW', group: 'WAN_FAILOVER', tier: 1}]},
+        {interface: 'igc3', assignment: 'opt1', current_default_route: false, role: 'backup_gateway',
+            gateways: [{name: 'HOTSPOT_DHCP', group: 'WAN_FAILOVER', tier: 2}]}
+    ]
+};
+Object.assign(sample.sources, {cpu_temperature: 'present', acpi: 'present', nvme: 'present',
+    'nvme:nvme0': 'present', nic: 'present'});
+saveSettings();
+assert(platformValue('Logical CPUs', '4'));
+assert(platformValue('Reported Tjmax', '105.0 °C') && platformValue('Minimum thermal headroom', '25.0 °C'));
+assert(platformValue('Core temperatures', 'min 58.0 °C · avg 58.0 °C'));
+assert(!quickRow('compute', 'Reported Tjmax'), 'low-level CPU readings are in Devices & Inventory');
+assert.strictEqual(quickValue('cooling', 'Fan tachometers'), '1 / 1 active');
+assert(inventoryTable('Fans'));
+for (const title of ['CPU use', 'Memory used', 'Swap used']) {
+    assert(!quickRow('compute', title), 'native system performance is not duplicated on Hardware');
+}
+assert.strictEqual(quickValue('compute', 'Hottest CPU core'), '58.0 °C');
+assert.strictEqual(quickValue('cooling', 'ACPI temperature'), '51.0 °C');
+assert.strictEqual(quickNote('cooling', 'ACPI temperature'), 'Zone 0 · firmware-reported',
+    'ACPI temperature is identified as a firmware-defined source');
+assert.strictEqual(texts['#hw-category-compute'], 'Warning');
+assert.strictEqual(texts['#hw-category-thermal'], 'Normal');
+assert.strictEqual(texts['#hw-category-storage'], 'Critical');
+assert.strictEqual(texts['#hw-category-network'], 'Warning');
+assert(texts['#hw-overview-diagnosis'].startsWith('A drive or storage pool needs attention'),
+    'the overview prioritizes critical storage evidence over a network warning');
+assert(!quickRow('storage', 'Disk space used'));
+assert.strictEqual(quickFlag('storage', 'Hottest NVMe drive'), 'Critical');
+assert.strictEqual(quickValue('network', 'CRC errors on WAN (ix0)'), '2');
+assert.strictEqual(quickValue('network', 'Current default route'), 'WAN (ix0)');
+assert.strictEqual(quickValue('network', 'Configured backup link'), 'OPT1 (igc3)');
+assert(sectionText('#hw-routing-context').includes('Current default route'));
+assert(sectionText('#hw-routing-context').includes('HOTSPOT_DHCP · tier 2 · WAN_FAILOVER'));
+assert(sectionText('#hw-routing-context').includes('Not reported'), 'a route without a NIC read has unknown carrier');
+const storage = sectionText('#hw-storage-summary');
+assert(['nvme0', 'Critical', 'Available spare', '8%', 'Device threshold: 10%', '108%', '0']
+    .every(value => storage.includes(value)), 'a below-threshold spare value is critical and not clamped into a wear gauge');
+const gaugeWidth = Object.entries(attrs).find(([key]) =>
+    key.startsWith('<svg class="hw-inventory-spare"') && key.endsWith('.hw-spare-value:width'));
+assert.strictEqual(gaugeWidth?.[1], 8);
+const originalFindings = sample.summary.findings;
+sample.summary.findings = ['CPU evidence', 'Thermal evidence', 'Storage evidence',
+    'Network evidence', 'Routing evidence'];
+const findingStart = appended.length;
+saveSettings();
+assert.strictEqual(texts['#hw-findings-more'], 'View findings (5)');
+assert.strictEqual(appended.slice(findingStart).filter(item => item.target === '#hw-all-findings').length, 5);
+sample.summary.findings = originalFindings;
+const hardwareSnapshot = structuredClone(sample);
+
+sample.summary = {status: 'warning', nic: {status: 'warning'}, findings: ['igc3: crc_errs increased by 2.'],
+    link_events_last_hour: 0};
+sample.nic = [
+    {name: 'ix0', status: 'active', media: 'Ethernet 10Gbase-Twinax <full-duplex>', fault_deltas: {crc_errs: 0}},
+    {name: 'igc3', status: 'active', fault_deltas: {crc_errs: 2, rx_errs: 1}},
+    {name: 'ix1', status: 'active', fault_deltas: {crc_errs: 0}},
+    {name: 'igc1', status: 'no carrier', fault_deltas: {crc_errs: 0}}
+];
+sample.routing.interfaces.push({interface: 'ix1', assignment: 'lan', role: 'internal'},
+    {interface: 'igc1', role: 'link'});
+saveSettings();
+assert.strictEqual(quickValue('network', 'Link health'), '3 / 3 up', 'an unassigned spare is not a down production link');
+assert(!sectionText('#hw-routing-context').includes('igc1') && sectionText('#hw-inventory-spare-table').includes('igc1'),
+    'a known unassigned port with no carrier stays accessible without cluttering routed ports');
+assert(sectionText('#hw-routing-context').includes('+2 CRC errors'));
+assert.strictEqual(classStates['#hw-inventory-spare-ports:hidden'], false);
+assert.strictEqual(texts['#hw-recent-link-events'], 'Logged link changes in the last hour: 0');
+assert(renderedText.includes('Ethernet 10Gbase-Twinax <full-duplex>'), 'full media stays plain text in inventory');
+assert.strictEqual(texts['#hw-category-network'], 'Warning');
+assert.strictEqual(quickNote('network', 'Configured backup link'), 'Link trouble: igc3');
+assert.strictEqual(quickNote('network', 'Current default route'), 'No new errors in comparable counters');
+assert(texts['#hw-overview-diagnosis'].includes('OPT1 (igc3): CRC errors +2'));
+assert(!/normal|outage/i.test(texts['#hw-overview-diagnosis']),
+    'a configured backup warning does not diagnose primary Internet health');
+
+const warningSummary = sample.summary;
+sample.summary = {...warningSummary, status: 'critical', nic: {status: 'critical'}, link_events_last_hour: 6};
+saveSettings();
+assert(texts['#hw-overview-diagnosis'].includes('6 link changes were logged'));
+assert(!texts['#hw-overview-diagnosis'].includes('igc3'), 'aggregate link events are not attributed to the backup');
+sample.summary = warningSummary;
+
+sample.nic[0].fault_deltas = {};
+sample.routing.interfaces[2].current_default_route = true;
+sample.sources.routing_ipv6 = 'collector_failed';
+saveSettings();
+assert.strictEqual(quickValue('network', 'Current default routes'), 'WAN (ix0), LAN (ix1)');
+assert(quickNote('network', 'Current default routes').includes('Incomplete link or counter data: ix0'));
+assert(quickNote('network', 'Current default routes').includes('IPv6 routing data unavailable'));
+assert.strictEqual(texts['#hw-routing-status'], 'IPv6 routing data unavailable.');
+assert(!quickNote('network', 'Current default routes').includes('No new errors'));
+
+sample.nic[0].status = 'no carrier';
+saveSettings();
+assert(texts['#hw-overview-diagnosis'].includes('Default-route link warning: WAN (ix0): no carrier'),
+    'observed default-route trouble takes priority over standby errors');
+
+sample.routing.interfaces[2].current_default_route = false;
+sample.nic[0].status = 'active';
+sample.nic[0].fault_deltas.crc_errs = 0;
+const backupReading = (minute, crc, total) => ({
+    timestamp: '2026-01-01T23:' + minute + ':00Z', acpi: {temperature: 51},
+    nic: [{name: 'ix0', status: 'active', counters: {crc_errs: 9}, fault_deltas: {crc_errs: 0}},
+        {name: 'igc3', status: 'active', counters: {crc_errs: total}, fault_deltas: {crc_errs: crc, rx_errs: 30}}]
+});
+sample.timeline = [backupReading(55, 2, 20), backupReading(56, 5, 25), backupReading(57, null, 25),
+    backupReading(58, 4, 29), backupReading(59, 2, 31)];
+const beforeFaultCharts = accessibleNames.length;
+saveSettings();
+assert.strictEqual(quickNote('cooling', 'ACPI temperature'),
+    'Zone 0 · firmware-reported · unchanged across 5 saved readings',
+    'steady ACPI readings explain the flat mini chart without implying stale collection');
+assert(accessibleNames.slice(beforeFaultCharts).includes('Last 30 minutes: CRC errors on OPT1 (igc3), 2 to 5 per sample'),
+    'the mini chart does not mix interfaces or other fault counters');
+const faultPath = Object.entries(attrs).find(([key]) => key.startsWith('<svg class="hw-overview-trend"') &&
+    key.endsWith(' path:d'))[1];
+assert.deepStrictEqual(faultPath.match(/[ML]/g), ['M', 'L', 'M', 'L'], 'a missing counter leaves a gap');
+const openLinkHistory = () => handlers['.hw-history-link:click'].call({
+    hash: '#hw-chart-title-nic', getAttribute: key => attrs['#hw-overview-nic-history:' + key]
+}, {preventDefault() {}});
+assert.strictEqual(values['#hw-chart-interface'], 'ix0');
+openLinkHistory();
+assert.strictEqual(values['#hw-chart-interface'], 'igc3', 'drill-down selects the graphed interface');
+assert.strictEqual(legendValue('nic', 'CRC errors'), '2');
+
+sample.nic[1].fault_deltas = {crc_errs: 0, rx_errs: 0};
+sample.summary.findings = ['igc3: awaiting a second clean sample.'];
+saveSettings();
+assert.strictEqual(texts['#hw-category-network'], 'Warning');
+assert(texts['#hw-overview-diagnosis'].includes('alert is still active'));
+assert.strictEqual(quickValue('network', 'CRC errors on OPT1 (igc3)'), '0',
+    'recovery does not erase the interface trend or clear the collector warning early');
+sample.summary = {status: 'ok', nic: {status: 'ok'}, findings: []};
+saveSettings();
+assert.strictEqual(classStates['#hw-overview-diagnosis:hidden'], true, 'a route-source gap alone is not a hardware alert');
+assert(quickNote('network', 'Current default route').includes('IPv6 routing data unavailable'));
+sample.nic[0].fault_deltas = {};
+saveSettings();
+assert.strictEqual(texts['#hw-category-network'], 'Unknown',
+    'quiet counters on other ports cannot establish default-route link health');
+
+sample.sources['ifconfig:ix1'] = 'collector_failed';
+sample.nic = sample.nic.filter(nic => nic.name !== 'ix1');
+saveSettings();
+assert.strictEqual(quickValue('network', 'Link health'), '2 / 3 up');
+assert(quickNote('network', 'Link health').includes('Carrier unknown: ix1'));
+delete sample.sources['ifconfig:ix1'];
+delete sample.routing;
+saveSettings();
+assert.strictEqual(quickValue('network', 'Link health'), '2 / 3 up');
+assert(quickNote('network', 'Link health').includes('Reported ports; assignment scope unavailable'));
+
+sample.meta.sampling.interfaces = ['igc1', 'igc2'];
+sample.nic = [sample.nic.find(nic => nic.name === 'igc1')];
+sample.resources.default_route_interfaces = [];
+saveSettings();
+assert.strictEqual(quickValue('network', 'Link health'), '0 / 2 up');
+assert(quickNote('network', 'Link health').includes('No carrier: igc1 · Carrier unknown: igc2'));
+
+Object.assign(sample, hardwareSnapshot);
+saveSettings();
+assert.strictEqual(texts['#hw-overview-state'], 'Critical hardware findings');
+assert(classStates['#hw-overview-status:alert-danger']);
+assert(!inventoryTable('Disk Space'));
+assert(texts['#hw-about-smart-guidance'].includes('available without smartctl'));
+
+sample.meta.temperature_display_unit = 'fahrenheit';
+saveSettings();
+assert.strictEqual(quickValue('compute', 'Hottest CPU core'), '136.4 °F');
+assert(platformValue('Reported Tjmax', '221.0 °F') && platformValue('Minimum thermal headroom', '45.0 °F'));
+assert.strictEqual(quickValue('cooling', 'ACPI temperature'), '123.8 °F');
+assert.strictEqual(quickValue('storage', 'Hottest NVMe drive'), '107.6 °F');
+assert.strictEqual(quickFlag('storage', 'Hottest NVMe drive'), 'Critical');
+assert(sectionText('#hw-thermal').includes('CPU core 0') && sectionText('#hw-thermal').includes('136.4 °F'));
+
+const priorThresholdSnapshot = structuredClone(sample);
+deferSnapshot = true;
+saveSettings();
+deferSnapshot = false;
+sample.summary.cpu.status = 'critical';
+saveSettings();
+assert.strictEqual(quickValue('compute', 'Hottest CPU core'), '136.4 °F');
+assert.strictEqual(quickFlag('compute', 'Hottest CPU core'), 'Critical',
+    'successful save and apply refreshes flags without a manual snapshot refresh');
+delayedSnapshots[0](priorThresholdSnapshot);
+assert.strictEqual(quickFlag('compute', 'Hottest CPU core'), 'Critical',
+    'a pre-save response cannot restore an older flag');
+
+sample.meta.environment = 'virtual';
+saveSettings();
+firmwareResult = {environment: 'physical', status: 'current', message: 'Matches',
+    identity: {system_product: 'FW4B'}, recommended_catalog: 'Protectli AMI', errors: []};
+handlers['#hw-firmware-check:click']();
+assert(texts['#hw-settings-firmware-recommendation'].includes('Could not confirm'),
+    'conflicting environment reports cannot recommend host firmware: ' + texts['#hw-settings-firmware-recommendation']);
+assert.strictEqual(classStates['#hw-settings-firmware-selection:hidden'], true,
+    'a result without a catalog selection clears the previous selection');
+assert(texts['#hw-firmware-status'].startsWith('Manual review required'));
+firmwareResult = {...firmwareResult, environment: 'virtual', vendor: {
+    website: 'https://protectli.com/', support: 'https://kb.protectli.com/',
+    firmware: 'https://kb.protectli.com/'
+}};
+const linksStart = appended.length;
+handlers['#hw-firmware-check:click']();
+assert(texts['#hw-settings-firmware-recommendation'].includes('Virtual machine detected'));
+assert(texts['#hw-firmware-status'].startsWith('Manual review required'));
+assert(texts['#hw-firmware-context'].includes('Virtual machine detected'));
+assert(texts['#hw-firmware-message'].includes('Consult the underlying host'));
+assert(texts['#hw-catalog-report'].includes('Outcome: Host catalog not evaluated'));
+assert(!texts['#hw-firmware-context'].includes('Catalog selection'),
+    'the BIOS tab does not repeat the Settings catalog recommendation');
+assert(appended.slice(linksStart).some(item => item.target === '#hw-firmware-links' &&
+    item.label.includes('do not verify the physical host')));
+
+handlers['#hw-json:click']();
+filter = 'hardware identity';
+handlers['#hw-csv:click']();
+filter = '';
+
+sample.meta.environment = 'unknown';
+sample.sources.virtualization = 'collector_failed';
+sample.errors.push({source: 'virtualization', code: 'collector_failed', message: 'Read failed', severity: 'error'});
+microcodeResult = {...originalMicrocode, environment: 'unknown', recommendation: 'Verify the environment'};
+saveSettings();
+assert.strictEqual(texts['#hw-about-intel'], 'Host not verified');
+assert(texts['#hw-settings-microcode-recommendation'].includes('execution context is not verified'));
+assert.strictEqual(classStates['#hw-microcode-updates-link:hidden'], true);
+
+sample.meta.environment = 'physical';
+sample.sources.virtualization = 'present';
+sample.errors = [];
+microcodeResult = originalMicrocode;
+saveSettings();
+assert.strictEqual(texts['#hw-about-intel'], 'Matches CPU');
+
+async function checkDashboardWidget() {
+    const widgetPath = 'src/opnsense/www/js/widgets/HardwareHealth.js';
+    const widget = fs.readFileSync(widgetPath, 'utf8').replace('export default class', 'globalThis.Widget = class');
+    let response = {status: 'disabled'};
+    const translations = {disabled: 'Disabled', stale: 'Stale', collector_failed: 'Read failed',
+        not_exposed: 'No measurements', status: 'Hardware status', warning: 'Drive alerts',
+        hottest: 'Hottest drive', links: 'Links up'};
+    function widgetNode() {
+        return {children: [], value: null, getAttribute() { return this.id; }};
+    }
+    const mounted = widgetNode(), other = widgetNode();
+    const instanceId = 'vitals"][data-widget-instance-id="other';
+    const roots = [{id: 'other', content: other, getAttribute() { return this.id; }},
+        {id: instanceId, content: mounted, getAttribute() { return this.id; }}];
+    function widgetElement(selector) {
+        const nodes = Array.isArray(selector) ? selector :
+            selector === '[data-widget-instance-id]' ? roots : [widgetNode()];
+        return {
+            nodes, length: nodes.length,
+            filter(callback) { return widgetElement(nodes.filter((node, index) => callback(index, node))); },
+            find(selector) {
+                assert.strictEqual(selector, '.hw-vitals-content');
+                return widgetElement(nodes.map(node => node.content));
+            },
+            first() { return widgetElement(nodes.slice(0, 1)); },
+            appendTo(target) { target.nodes[0].children.push(nodes[0]); return this; },
+            empty() { nodes[0].children.length = 0; return this; },
+            text(value) { nodes[0].value = value; return this; }
+        };
+    }
+    const rendered = () => {
+        const labels = node => [node.value, ...node.children.flatMap(labels)].filter(value => value !== null);
+        return labels(mounted);
+    };
+    class BaseWidget {
+        constructor() { this.translations = translations; }
+        async ajaxCall(url) {
+            assert.strictEqual(url, '/api/hardwarehealth/status/dashboard');
+            return response;
+        }
+    }
+    const context = {$: widgetElement, BaseWidget};
+    vm.runInNewContext(withTemperature(widget), context);
+    const instance = new context.Widget({});
+    instance.id = instanceId;
+    const detached = instance.getMarkup().nodes[0];
+    await instance.onMarkupRendered();
+    assert.deepStrictEqual(rendered(), ['Disabled']);
+    response = {status: 'stale'};
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['Stale']);
+    response = {status: 'present', nvme: [{device: '/dev/nvme0', temperature_c: null, critical_warning: 0}],
+        nic: [{name: 'ix0', link_up: false, counters: {crc_errs: 2}}]};
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['Links up', '0 / 1'], 'missing temperatures and cumulative fault totals are not displayed');
+    response.nvme[0].sensors_c = {'1': 47.85, '2': null};
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['Hottest drive', 'nvme0: 47.9 °C', 'Links up', '0 / 1']);
+    response.temperature_display_unit = 'fahrenheit';
+    response.nvme[0].temperature_c = 42;
+    response.nvme[0].critical_warning = 2;
+    response.nvme.push({device: '/dev/nvme1', temperature_c: 43, critical_warning: null});
+    response.nic.push({name: 'ix1', link_up: null, counters: {}});
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['Drive alerts', '1', 'Hottest drive', 'nvme0: 118.1 °F', 'Links up', '0 / 1']);
+    response = null;
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['Read failed'], 'transport failures do not leave stale values visible');
+    response = {status: 'disabled'};
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['Disabled'], 'disabling sharing clears previously displayed metrics');
+    assert.deepStrictEqual(detached.children, [], 'serialized markup is never updated instead of the mounted node');
+    assert.deepStrictEqual(other.children, [], 'another widget instance is never updated');
+}
+function checkFreshGuestFirmwareReview() {
+    sample.meta.environment = 'virtual';
+    firmwareResult = {environment: 'virtual', status: 'not_checked', online_enabled: true,
+        identity: {}, errors: [], message: 'Guest firmware identity requires host verification.'};
+    const priorIdentity = firmwareResult;
+    const before = ajaxRequests.length;
+    runUi();
+    deferFirmwareIdentity = true;
+    handlers['a[href="#hw-firmware"]:shown.bs.tab']();
+    handlers['a[href="#hw-settings"]:shown.bs.tab']();
+    deferFirmwareIdentity = false;
+    assert.strictEqual(ajaxRequests.length, before, 'opening BIOS or Settings does not run an online check');
+    firmwareResult = {...firmwareResult, status: 'manual_review', message: 'Verify the virtualization host.'};
+    handlers['#hw-firmware-check:click']();
+    assert.deepStrictEqual(ajaxRequests.slice(before), ['/api/hardwarehealth/firmware/check'],
+        'a fresh guest review must not require Save/Apply');
+    delayedFirmwareIdentity[0](priorIdentity);
+    assert(texts['#hw-firmware-status'].startsWith('Manual review required'));
+    assert(!texts['#hw-firmware-status'].includes('disabled'));
+}
+Promise.all(blobs.map(blob => blob.text())).then(async ([json, csv, filtered, windowJson, windowCsv, guestJson, guestCsv]) => {
+    assert.strictEqual(JSON.parse(json).errors[0].code, 'command_not_installed');
+    assert(csv.includes('window_start'));
+    assert(csv.includes('sysctl'));
+    assert(!filtered.includes('sysctl'));
+    const exported = JSON.parse(windowJson);
+    assert.strictEqual(exported.meta.window_end, '2026-01-02T00:00:00.000Z');
+    assert.strictEqual(exported.timeline.length, 3);
+    assert.strictEqual(exported.timeline[0].cpu.cores[0].temperature_c, 42);
+    assert.strictEqual(exported.meta.temperature_display_unit, undefined, 'exports remain independent of the display preference');
+    assert.strictEqual(exported.events.length, 2);
+    assert(windowCsv.includes(`"'\tbeep"`));
+    assert(!windowCsv.includes('outside range'));
+    assert.strictEqual(JSON.parse(guestJson).meta.environment, 'virtual');
+    assert(guestCsv.includes('"environment","virtual"'));
+    assert(guestCsv.includes('"Hardware Identity"'));
+    assert(!guestCsv.includes('"Interface Status"'), 'CSV respects the visible table filter');
+    await checkDashboardWidget();
+    checkFreshGuestFirmwareReview();
+    assert(!getRequests.some(url => url.startsWith('/api/core/firmware/')),
+        'microcode reports installed packages without requesting native update status');
+    console.log('Missing-source rendering, filtered exports, dashboard and firmware check smoke checks passed.');
+}).catch(error => { console.error(error); process.exitCode = 1; });

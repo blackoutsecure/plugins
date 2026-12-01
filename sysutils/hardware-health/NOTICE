@@ -1,0 +1,8 @@
+Hardware Health for OPNsense
+Copyright 2026 Hardware Health contributors
+
+The first-party plugin and collector are licensed under the BSD 2-Clause
+License. Earlier Apache-2.0 distributions retain their original terms.
+Third-party dependencies retain their respective licenses.
+OPNsense is a trademark of Deciso B.V.; this contribution is prepared for
+the OPNsense plugins repository and does not imply upstream acceptance.

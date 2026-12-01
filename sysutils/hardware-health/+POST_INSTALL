@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+case "${PKG_ROOTDIR:-}" in
+    ""|/) ;;
+    *)
+        printf '%s\n' "Hardware Health: generate settings after boot with configctl template reload OPNsense/HardwareHealth." >&2
+        exit 0
+        ;;
+esac
+
+config=/usr/local/etc/hardware-health.conf
+if [ -L "$config" ] || { [ -e "$config" ] && [ ! -f "$config" ]; }; then
+    printf '%s\n' "Hardware Health: unsafe generated settings path; initialization skipped." >&2
+    exit 1
+fi
+if [ ! -f "$config" ]; then
+    if ! result=$(/usr/local/sbin/configctl -w 10 template reload OPNsense/HardwareHealth 2>&1); then
+        printf '%s\n' "Hardware Health: could not generate settings; check configd and retry. $result" >&2
+        exit 1
+    fi
+    case "$result" in
+        OK|ok) ;;
+        *)
+            printf '%s\n' "Hardware Health: could not generate settings; check configd and retry. $result" >&2
+            exit 1
+            ;;
+    esac
+    if [ ! -f "$config" ] || [ -L "$config" ]; then
+        printf '%s\n' "Hardware Health: generated settings are missing or unsafe; check configd and retry." >&2
+        exit 1
+    fi
+fi
+if ! /usr/local/bin/php -r 'require "/usr/local/opnsense/mvc/script/load_phalcon.php"; (new \OPNsense\Core\ACL())->invalidateCache(); (new \OPNsense\Base\Menu\MenuSystem())->invalidateCache();'; then
+    printf '%s\n' "Hardware Health: could not invalidate native ACL/menu caches; retry the package installation before using the new routes." >&2
+    exit 1
+fi
+printf '%s\n' "Hardware Health: after an in-place Volt/PHP template replacement, run configctl webgui restart to refresh the web GUI only; firewall/network services are not restarted. This package does not restart the web GUI automatically." >&2
+exit 0

@@ -1,0 +1,36 @@
+Hardware telemetry, health, and diagnostics for OPNsense. Includes read-only
+inventory, thermal, supported physical or guest network and storage checks,
+history and exports.
+Local sampling is enabled by default every 60 seconds with seven-day
+retention; it can be disabled in Settings. Bounded local log correlation,
+NVMe state syslog, and supplemental native Health RRD feeds are enabled by
+default; existing saved opt-outs remain unchanged.
+
+Required package: sqlite3 for sample history. curl is optional and is used only
+for the separately authorized manual BIOS/UEFI catalog check.
+
+Recommended only when appropriate for a physical CPU: the separate official
+os-cpu-microcode-intel or os-cpu-microcode-amd plugin. Select the matching
+vendor, not both. These plugins install their microcode data and x86info and
+may apply microcode on boot; Hardware Health does not install them or
+modify microcode. Virtual machines and FreeBSD jails are host-managed.
+
+Optional readers, useful where their added details matter: smartmontools
+(`smartctl`) adds NVMe identity and separately opt-in ATA health without
+starting tests; dmidecode adds extended BIOS/system/board/chassis/CPU
+identity on physical systems and VMs where exposed; x86info reports active
+microcode revisions on supported physical Intel/AMD CPUs without loading the
+cpuctl kernel module. The official microcode plugins include x86info. These
+are not Hardware Health dependencies. Native NVMe health and basic
+SMBIOS identity still work without them. Enable the smartctl or dmidecode
+reader in Settings to use it; missing commands are reported without failing
+collection.
+
+Removal preserves saved settings, samples, logs, and exports. This independent
+plugin contribution makes no firmware, package, module, disk-test, reboot, or
+telemetry upload changes.
+
+Source and package context:
+https://github.com/blackoutsecure/plugins/tree/master/sysutils/hardware-health
+
+See README for appliance validation and feature limitations.

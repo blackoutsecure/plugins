@@ -1,0 +1,25 @@
+[workspace]
+members = ["collector"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99.1"
+version = "0.3.0"
+authors = ["Hardware Health contributors"]
+license = "BSD-2-Clause"
+homepage = "https://github.com/blackoutsecure/plugins/tree/master/sysutils/hardware-health"
+repository = "https://github.com/blackoutsecure/plugins"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1

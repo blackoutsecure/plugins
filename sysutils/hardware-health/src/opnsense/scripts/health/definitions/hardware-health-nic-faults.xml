@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<systemhealth>
+    <file-match>^hardware-health-(ix|igc)[0-9]{1,10}-faults-hardware$</file-match>
+    <title>Hardware Health - NIC fault rate</title>
+    <y-axis_label>Faults/second</y-axis_label>
+    <field_units>
+        <local_faults>faults/s</local_faults>
+        <remote_faults>faults/s</remote_faults>
+        <crc_errs>errors/s</crc_errs>
+        <rx_errs>errors/s</rx_errs>
+    </field_units>
+</systemhealth>

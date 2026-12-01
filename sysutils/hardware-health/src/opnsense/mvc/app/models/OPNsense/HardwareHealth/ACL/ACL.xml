@@ -1,0 +1,33 @@
+<acl>
+  <page-reporting-hardware-health>
+    <name>WebCfg - Reporting: Hardware</name>
+    <description>View hardware telemetry and diagnostic exports</description>
+    <patterns>
+      <pattern>ui/hardwarehealth/*</pattern>
+      <pattern>api/hardwarehealth/status/capabilities</pattern>
+      <pattern>api/hardwarehealth/status/dashboard</pattern>
+      <pattern>api/hardwarehealth/status/overview</pattern>
+      <pattern>api/hardwarehealth/status/snapshot</pattern>
+    </patterns>
+  </page-reporting-hardware-health>
+  <page-reporting-hardware-health-firmware>
+    <name>WebCfg - Reporting: Hardware firmware diagnostics</name>
+    <description>Read board identity and request official BIOS/UEFI update checks</description>
+    <patterns>
+      <pattern>api/hardwarehealth/firmware/check</pattern>
+      <pattern>api/hardwarehealth/firmware/identity</pattern>
+      <pattern>api/hardwarehealth/firmware/microcode</pattern>
+    </patterns>
+  </page-reporting-hardware-health-firmware>
+  <page-reporting-hardware-health-settings>
+    <name>WebCfg - Reporting: Hardware settings</name>
+    <description>Change Hardware Health settings</description>
+    <patterns>
+      <pattern>api/hardwarehealth/settings/dependencies</pattern>
+      <pattern>api/hardwarehealth/settings/get</pattern>
+      <pattern>api/hardwarehealth/settings/set</pattern>
+      <pattern>api/hardwarehealth/service/apply</pattern>
+      <pattern>api/hardwarehealth/service/rescan</pattern>
+    </patterns>
+  </page-reporting-hardware-health-settings>
+</acl>

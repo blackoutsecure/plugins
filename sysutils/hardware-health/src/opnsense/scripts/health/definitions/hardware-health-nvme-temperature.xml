@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<systemhealth>
+    <file-match>^hardware-health-nvme[0-9]{1,10}-temperature-hardware$</file-match>
+    <title>Hardware Health - NVMe temperature</title>
+    <y-axis_label>°C</y-axis_label>
+    <field_units>
+        <temperature_c>°C</temperature_c>
+    </field_units>
+</systemhealth>

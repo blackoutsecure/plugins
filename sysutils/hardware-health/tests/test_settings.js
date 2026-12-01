@@ -1,0 +1,209 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('src/opnsense/www/js/hardware-health-settings.js', 'utf8');
+const temperature = fs.readFileSync('src/opnsense/www/js/hardware-health-temperature.js', 'utf8').replace('export function', 'function');
+const canonical = {cpu_warn: '80', nvme_warn: '70', cpu_critical: '95', nvme_critical: '85'};
+const thresholdNames = Object.keys(canonical);
+const names = ['smartctl', 'smart_ata', 'dmidecode', 'firmware_online', 'firmware_catalog', 'enabled', 'share_metrics',
+    'interval', 'retention', 'dashboard_feed', 'local_feed', 'interfaces', 'rrd_feed', 'syslog_nvme',
+    'temperature_display_unit', ...thresholdNames];
+const fields = Object.fromEntries(names.map(name => [name, {
+    id: 'hardwarehealth.general.' + name, checked: false, disabled: false, value: '', events: {}, attrs: {},
+    setAttribute(attribute, value) { this.attrs[attribute] = value; },
+    getAttribute(attribute) { return this.attrs[attribute]; },
+    setCustomValidity(message) { this.validationMessage = message; },
+    reportValidity() { this.invalidShown = true; }
+}]));
+const labels = Object.fromEntries(thresholdNames.map(name => [name, {textContent: name}]));
+const packageCells = Object.fromEntries(['os-hardware-health', 'sqlite3', 'curl', 'smartmontools',
+    'dmidecode', 'x86info', 'os-smart', 'os-dmidecode', 'os-cpu-microcode-intel', 'os-cpu-microcode-amd']
+    .map(name => [name, {dataset: {package: name}, textContent: ''}]));
+const packageText = name => packageCells[name].textContent;
+const catalogCell = {}, interfacesCell = {};
+fields.firmware_catalog.closest = selector => selector === 'td' ? catalogCell : null;
+fields.interfaces.closest = selector => selector === 'td' ? interfacesCell : null;
+fields.rrd_feed.closest = fields.syslog_nvme.closest = () => null;
+const ui = {}, requests = {};
+function $(target) {
+    if (typeof target === 'string') target = ui[target] ||= {events: {}, classes: {}};
+    return {
+        prop(name, value) { target[name] = value; return this; },
+        text(value) { target.text = value; return this; },
+        toggleClass(name, enabled) { target.classes[name] = enabled; return this; },
+        appendTo(parent) { target.parent = parent; return this; },
+        selectpicker() { return this; },
+        on(event, handler) { target.events[event] = handler; return this; }
+    };
+}
+$.getJSON = url => {
+    const request = {doneCallback: null, failCallback: null};
+    (requests[url] ||= []).push(request);
+    return {
+        done(callback) { request.doneCallback = callback; return this; },
+        fail(callback) { request.failCallback = callback; return this; }
+    };
+};
+const document = {
+    getElementById(id) {
+        const name = id.split('.').pop();
+        return id.startsWith('control_label_') ? {querySelector: () => labels[name]} : fields[name];
+    },
+    querySelectorAll(selector) {
+        assert.strictEqual(selector, '#hw-about [data-package]');
+        return Object.values(packageCells);
+    }
+};
+const valueFields = ['firmware_catalog', 'temperature_display_unit', ...thresholdNames];
+const context = {$, document, window: {}, setFormData(id, data) {
+    assert.strictEqual(id, 'frm_HwSettings');
+    for (const [key, value] of Object.entries({...canonical, temperature_display_unit: 'celsius', ...data})) {
+        if (fields[key]) fields[key][valueFields.includes(key) ? 'value' : 'checked'] = value;
+    }
+}};
+vm.runInNewContext(temperature + '\n' + code, context);
+let saved, reported, savedThresholds;
+context.initHwSettings(() => {
+    saved = Object.fromEntries(names.map(name => [name, fields[name].checked]));
+    savedThresholds = Object.fromEntries(thresholdNames.map(name =>
+        [name, context.window.hwTemperatureThresholdCelsius(fields[name].value)]));
+}, value => { reported = value; }, context.temperatureDisplay);
+const settings = requests['/api/hardwarehealth/settings/get'][0];
+const dependencies = requests['/api/hardwarehealth/settings/dependencies'];
+settings.doneCallback({enabled: false, share_metrics: true, dashboard_feed: true,
+    local_feed: false, rrd_feed: true, syslog_nvme: true, smartctl: true, dmidecode: true,
+    firmware_online: true, firmware_catalog: 'auto'});
+assert.strictEqual(ui['#hw-interface-inventory-status'].parent, interfacesCell);
+assert.strictEqual(ui['#hw-interface-inventory-status'].classes.hidden, true);
+assert.strictEqual(ui['#hw-catalog-feedback'].parent, catalogCell);
+assert.strictEqual(ui['#hw-catalog-feedback'].classes.hidden, false, 'Auto-detect feedback is independent of curl availability');
+fields.firmware_catalog.value = 'dec700';
+fields.firmware_catalog.events.change();
+assert.strictEqual(ui['#hw-catalog-feedback'].classes.hidden, true, 'manual catalog choices hide auto-detection feedback');
+fields.firmware_catalog.value = 'auto';
+fields.firmware_catalog.events.change();
+assert.strictEqual(ui['#hw-catalog-feedback'].classes.hidden, false);
+assert.strictEqual(ui['#hw-save'].disabled, true, 'save waits for dependency check');
+const packages = {'os-hardware-health': '0.3.0', sqlite3: '3.54.1,1', dmidecode: '3.7', curl: null,
+    smartmontools: '7.5_3', x86info: '1.31.s03_1', 'os-cpu-microcode-intel': '1.1_1', 'os-cpu-microcode-amd': null};
+dependencies[0].doneCallback({smartmontools: false, dmidecode: true, curl: true, x86info: true, packages});
+assert.strictEqual(reported.smartmontools, false, 'dependency state is available to source notices');
+assert.strictEqual(packageText('os-hardware-health'), 'Installed · 0.3.0');
+assert.strictEqual(packageText('sqlite3'), 'Installed · 3.54.1,1');
+assert.strictEqual(packageText('curl'), 'Command available · No package registered');
+assert.strictEqual(packageText('smartmontools'), 'Installed · 7.5_3 · Command unavailable');
+assert.strictEqual(packageText('os-cpu-microcode-intel'), 'Installed · 1.1_1');
+assert.strictEqual(packageText('os-cpu-microcode-amd'), 'Not installed');
+assert(fields.smartctl.disabled && !fields.smartctl.checked);
+assert(!fields.dmidecode.disabled && fields.dmidecode.checked);
+assert(!fields.firmware_catalog.disabled);
+fields.firmware_online.checked = false;
+fields.firmware_online.events.change();
+assert(fields.firmware_catalog.disabled);
+fields.firmware_online.checked = true;
+fields.firmware_online.events.change();
+assert(!fields.firmware_catalog.disabled);
+assert(fields.dashboard_feed.disabled && !fields.dashboard_feed.checked);
+assert(fields.rrd_feed.disabled && !fields.rrd_feed.checked);
+assert(fields.syslog_nvme.disabled && fields.syslog_nvme.checked);
+assert(fields.interval.disabled && fields.retention.disabled);
+assert(ui['#hw-dependencies-status'].text.includes('local package database'));
+assert.strictEqual(ui['#hw-sampling-prerequisite'].classes.hidden, false);
+assert.strictEqual(ui['#hw-sharing-prerequisite'].classes.hidden, false);
+const setUnit = value => {
+    fields.temperature_display_unit.value = value;
+    fields.temperature_display_unit.events.change();
+};
+const thresholdValues = () => thresholdNames.map(name => fields[name].value);
+setUnit('fahrenheit');
+assert.deepStrictEqual(thresholdValues(), ['176', '158', '203', '185']);
+for (const name of thresholdNames) {
+    assert.strictEqual(labels[name].textContent, name + ' (°F)');
+    assert.strictEqual(fields[name].attrs['aria-label'], labels[name].textContent);
+}
+setUnit('celsius');
+assert.deepStrictEqual(thresholdValues(), Object.values(canonical), 'changing units back does not change alert limits');
+setUnit('fahrenheit');
+fields.cpu_warn.value = '177,4';
+assert.strictEqual(context.window.hwTemperatureThresholdCelsius('32.9'), '1',
+    'a Fahrenheit value halfway between Celsius degrees rounds up');
+fields.nvme_warn.value = '31.9';
+setUnit('celsius');
+assert.strictEqual(fields.temperature_display_unit.value, 'fahrenheit', 'reject a switch that would reinterpret an invalid input');
+assert.strictEqual(fields.nvme_warn.value, '31.9');
+assert(fields.nvme_warn.invalidShown && fields.nvme_warn.validationMessage.includes('32 to 302 °F'));
+ui['#hw-save'].events.click();
+assert.strictEqual(savedThresholds, undefined, 'invalid thresholds are not serialized or saved');
+fields.nvme_warn.value = '158';
+fields.nvme_warn.events.input();
+ui['#hw-save'].events.click();
+assert.deepStrictEqual(savedThresholds, {...canonical, cpu_warn: '81'}, 'edited Fahrenheit thresholds save in whole Celsius degrees');
+assert.strictEqual(fields.cpu_warn.value, '177.8', 'the form shows the effective rounded value in the selected unit');
+assert.strictEqual(fields.cpu_warn.attrs['aria-label'], 'cpu_warn (°F)');
+assert(saved.dashboard_feed, 'disabled feed preference remains saved');
+assert(saved.rrd_feed, 'disabled Reporting Health preference remains saved');
+assert(!saved.smartctl, 'missing package reader is saved unchecked');
+assert(!fields.dashboard_feed.checked, 'disabled feed is visibly unchecked after save');
+fields.enabled.checked = true;
+fields.enabled.events.change();
+assert(!fields.interval.disabled && !fields.dashboard_feed.disabled && fields.dashboard_feed.checked);
+assert(!fields.rrd_feed.disabled && fields.rrd_feed.checked && !fields.syslog_nvme.disabled);
+assert.strictEqual(ui['#hw-setting-prerequisites'].classes.hidden, true);
+assert(!fields.local_feed.checked, 'local feed remains opt-in');
+fields.local_feed.checked = true;
+fields.local_feed.events.change();
+fields.share_metrics.checked = false;
+fields.share_metrics.events.change();
+assert(fields.local_feed.disabled && !fields.local_feed.checked);
+fields.share_metrics.checked = true;
+fields.share_metrics.events.change();
+assert(fields.local_feed.checked, 'restores an explicitly enabled feed');
+ui['#hw-dependencies-retry'].events.click();
+assert.strictEqual(packageText('os-hardware-health'), 'Checking...');
+dependencies[1].failCallback();
+assert.strictEqual(reported, null, 'failed dependency checks do not claim a package is missing');
+assert(ui['#hw-save'].disabled && ui['#hw-dependencies-status'].text.includes('Could not check local packages'));
+assert(ui['#hw-settings-dependency-status'].text.includes('Recheck under About'),
+    'a dependency check failure remains visible next to the disabled Save button');
+assert.strictEqual(packageText('smartmontools'), 'Unknown', 'failed checks clear stale results');
+assert(fields.smartctl.disabled && fields.dmidecode.disabled && fields.local_feed.disabled);
+ui['#hw-dependencies-retry'].events.click();
+dependencies[2].doneCallback({smartmontools: true, dmidecode: true, curl: false, packages: null});
+assert(!fields.smartctl.disabled && !fields.smartctl.checked, 'installing does not opt in automatically');
+assert(fields.firmware_online.disabled && !fields.firmware_online.checked);
+assert(fields.firmware_catalog.disabled);
+assert.strictEqual(packageText('curl'), 'Package unknown · Command unavailable');
+assert.strictEqual(packageText('smartmontools'), 'Package unknown · Command available');
+assert(!ui['#hw-save'].disabled, 'failure to list package versions does not block the rest of Settings');
+ui['#hw-dependencies-retry'].events.click();
+ui['#hw-dependencies-retry'].events.click();
+dependencies[4].doneCallback({smartmontools: true, dmidecode: true, curl: true, packages});
+dependencies[3].doneCallback({smartmontools: false, dmidecode: false, curl: false});
+assert(!fields.dmidecode.disabled && fields.dmidecode.checked, 'stale checks cannot override newer results');
+assert.strictEqual(ui['#hw-settings-dependency-status'].text, '', 'the inline status clears after a successful check');
+assert.strictEqual(reported.dmidecode, true, 'stale dependency checks cannot override source notices');
+assert.strictEqual(packageText('os-hardware-health'), 'Installed · 0.3.0');
+ui['#hw-dependencies-retry'].events.click();
+dependencies[5].doneCallback({smartmontools: false, dmidecode: false, curl: false,
+    packages: {...packages, sqlite3: null, smartmontools: null, dmidecode: null}});
+assert.strictEqual(packageText('sqlite3'), 'Not installed');
+assert(ui['#hw-dependencies-status'].text.includes('Required SQLite package was not found'));
+ui['#hw-dependencies-retry'].events.click();
+dependencies[6].doneCallback({smartmontools: true, dmidecode: 'unknown', curl: true});
+assert(ui['#hw-save'].disabled && ui['#hw-dependencies-status'].text.includes('Could not check local packages'));
+assert.strictEqual(packageText('dmidecode'), 'Unknown', 'invalid results do not report missing tools');
+context.initHwSettings(() => {}, undefined, context.temperatureDisplay);
+dependencies[7].doneCallback({smartmontools: false, dmidecode: true, curl: true, packages});
+assert.strictEqual(packageText('smartmontools'), 'Installed · 7.5_3 · Command unavailable',
+    'About has useful data even if settings have not loaded');
+assert(ui['#hw-save'].disabled, 'saving still waits for settings');
+requests['/api/hardwarehealth/settings/get'][1].doneCallback({enabled: true, share_metrics: true,
+    temperature_display_unit: 'fahrenheit',
+    interface_inventory_message: 'Could not list interfaces. Saved selections are preserved.'});
+assert(!ui['#hw-save'].disabled, 'saving resumes when both requests succeed');
+assert.strictEqual(ui['#hw-interface-inventory-status'].classes.hidden, false);
+assert(ui['#hw-interface-inventory-status'].text.includes('Saved selections are preserved'));
+assert.deepStrictEqual(thresholdNames.map(name => fields[name].value), ['176', '158', '203', '185'],
+    'a saved Fahrenheit preference converts the canonical Celsius values on load');
+console.log('Settings dependency gating, package versions, feed preferences and threshold units passed.');
