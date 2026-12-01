@@ -30,17 +30,6 @@ See the [privacy statement](#privacy-statement) before enabling a provider.
 Tests generate real network traffic and can briefly use the full connection.
 Only one Speedtest measurement runs at a time.
 
-## Screenshots
-
-**Live measurement:** download, upload, latency, and test progress.
-
-![Speedtest overview showing live throughput, latency, and upload progress](images/overview.png)
-
-**Adaptive selection:** target ranking, latency samples, and provider checks.
-The server names in this example are redacted.
-
-![Adaptive target selection showing ranked latency samples and provider checks](images/adaptive.png)
-
 ## How it works
 
 1. The plugin loads enabled providers and their eligible public or custom
