@@ -137,9 +137,23 @@
   .hw-inventory > section, .hw-inventory-grid { margin-top: 24px; }
   .hw-inventory-grid > section { min-width: 0; }
   .hw-inventory-heading { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; border-bottom: 1px solid var(--hw-divider); }
-  .hw-inventory-brief { padding: 12px 16px; background-color: var(--hw-wash); }
+  .hw-inventory-brief {
+    padding: 12px 16px; background-color: var(--hw-wash);
+    border: 1px solid var(--hw-divider); border-radius: 4px;
+  }
+  #hw-detail-findings:focus-visible, #hw-all-findings:focus-visible { outline-color: var(--hw-info); }
   .hw-inventory-brief .hw-inventory-heading { border: 0; padding: 0; }
-  #hw-all-findings { max-height: 13em; overflow-y: auto; margin: 8px 0 0; padding-left: 1.35em; }
+  #hw-all-findings { margin: 8px 0 0; padding-left: 1.35em; }
+  #hw-all-findings.hw-findings-scrollable {
+    max-height: 13em; overflow-y: auto; padding-right: 8px;
+    scrollbar-width: thin; scrollbar-color: var(--hw-info) transparent;
+  }
+  #hw-all-findings.hw-findings-scrollable::-webkit-scrollbar { width: 8px; }
+  #hw-all-findings.hw-findings-scrollable::-webkit-scrollbar-track { background: transparent; }
+  #hw-all-findings.hw-findings-scrollable::-webkit-scrollbar-thumb {
+    background: var(--hw-info); border: 0; border-radius: 4px;
+  }
+  #hw-all-findings.hw-findings-scrollable::-webkit-scrollbar-button { height: 0; }
   #hw-all-findings li + li { margin-top: 4px; }
   .hw-inventory-note { margin: 8px 0; }
   .hw-inventory-facts {
@@ -385,7 +399,7 @@
           <svg class="hw-inventory-icon" aria-hidden="true"><use href="#hw-symbol-pulse"/></svg>
           <h3 id="hw-findings-title">{{ lang._('Latest findings') }}</h3>
         </div>
-        <ul id="hw-all-findings" tabindex="0" aria-labelledby="hw-findings-title"></ul>
+        <ul id="hw-all-findings" aria-labelledby="hw-findings-title"></ul>
       </section>
       <div class="hw-inventory-grid">
         <section id="hw-detail-network" aria-labelledby="hw-routing-context-title" tabindex="-1">
@@ -880,6 +894,12 @@ $(function () {
     let inventoryRows = [], eventRows = [], sourceRows = [], inventorySearching = false, snapshotRequest = 0;
     const tableSorts = new Map(), inventoryDisclosures = new Map();
     const timeline = initHwTimeline();
+    const findingsList = document.getElementById('hw-all-findings');
+    const syncFindings = () => syncHwFindingsOverflow(findingsList);
+    if (window.ResizeObserver) {
+        const observer = new window.ResizeObserver(syncFindings);
+        observer.observe(document.getElementById('hw-detail-findings'));
+    } else $(window).on('resize', syncFindings);
     const text = value => value === null || value === undefined ? 'Not exposed' : String(value);
     const snapshotEnvironment = () => ['physical', 'virtual', 'container'].includes((snapshot?.meta || {}).environment) ?
         snapshot.meta.environment : 'unknown';
@@ -1672,6 +1692,7 @@ $(function () {
         windowEnd = Number.isFinite(generated) ? generated : Date.now();
         const temperature = temperatureDisplay(data.meta?.temperature_display_unit);
         renderHwOverview(data, windowEnd, temperature, sources => missingTelemetry(data, sources));
+        syncFindings();
         const sampleTime = Date.parse(data.meta?.sampled_at === undefined ? data.meta?.generated_at : data.meta.sampled_at);
         $('#hw-updated').text('Last updated: ' + (Number.isFinite(sampleTime) ? new Date(sampleTime).toLocaleString() : 'Waiting for a sample'));
         inventory.render(data, temperature, snapshotEnvironment(), sources => missingTelemetry(data, sources));
@@ -1716,6 +1737,7 @@ $(function () {
     $('.hw-tabs [role="tab"]').on('shown.bs.tab', function () {
         $('.hw-tabs [role="tab"]').attr('aria-selected', 'false').attr('tabindex', '-1');
         $(this).attr('aria-selected', 'true').attr('tabindex', '0');
+        if (this.id === 'hw-tab-details') syncFindings();
     }).on('keydown', function (event) {
         const tabs = Array.from(document.querySelectorAll('.hw-tabs [role="tab"]'));
         const current = tabs.indexOf(this);

@@ -113,6 +113,40 @@ const timelineScript = fs.readFileSync('src/opnsense/www/js/hardware-health-time
 const overviewScript = fs.readFileSync('src/opnsense/www/js/hardware-health-overview.js', 'utf8');
 const inventoryScript = fs.readFileSync('src/opnsense/www/js/hardware-health-inventory.js', 'utf8');
 const firmwareEvidenceScript = fs.readFileSync('src/opnsense/www/js/hardware-health-firmware-evidence.js', 'utf8');
+function findingsList(scrollHeight, clientHeight, visible = true) {
+    const classes = new Set(), attributes = {};
+    return {
+        scrollHeight, clientHeight, visible, classes, attributes,
+        getClientRects() { return this.visible ? [{}] : []; },
+        classList: {
+            add(name) { classes.add(name); },
+            toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); }
+        },
+        setAttribute(name, value) { attributes[name] = value; },
+        removeAttribute(name) { delete attributes[name]; }
+    };
+}
+const syncFindings = list => vm.runInNewContext(overviewScript + '\nsyncHwFindingsOverflow(list);', {list});
+const shortFindings = findingsList(20, 20);
+syncFindings(shortFindings);
+assert(!shortFindings.classes.has('hw-findings-scrollable') && !('tabindex' in shortFindings.attributes),
+    'short findings do not create a nested scrollbar or unnecessary keyboard stop');
+const roundedFindings = findingsList(21, 20);
+syncFindings(roundedFindings);
+assert(!roundedFindings.classes.has('hw-findings-scrollable'),
+    'a one-pixel rounding difference does not create a scrollbar');
+const longFindings = findingsList(400, 180);
+syncFindings(longFindings);
+assert(longFindings.classes.has('hw-findings-scrollable') && longFindings.attributes.tabindex === '0',
+    'overflowing findings remain keyboard-scrollable');
+longFindings.scrollHeight = 20;
+longFindings.clientHeight = 20;
+syncFindings(longFindings);
+assert(!longFindings.classes.has('hw-findings-scrollable') && !('tabindex' in longFindings.attributes),
+    'scroll controls disappear when the findings shrink');
+const hiddenFindings = findingsList(0, 0, false);
+syncFindings(hiddenFindings);
+assert.strictEqual(hiddenFindings.classes.size, 0, 'hidden findings are measured only after they become visible');
 const handlers = {}, texts = {}, blobs = [], officialLinks = [], appended = [], focuses = [], sortStates = [],
     classStates = {}, accessibleNames = [], getRequests = [], renderedText = [], legends = {},
     attrs = {}, values = {}, quickGroups = {}, copied = [], tabShows = [];
@@ -291,6 +325,7 @@ function drawingContext() {
 let plotBuilds = 0, canvasWidth = 700, themeColor = 'rgb(40, 40, 40)';
 let seriesColors = {primary: 'rgb(33, 85, 104)', secondary: 'rgb(92, 63, 130)'};
 let themeLoaded;
+const uiFindings = findingsList(20, 20, false);
 const window = {devicePixelRatio: 2};
 const document = {
     addEventListener(event, callback, capture) { if (event === 'load' && capture) themeLoaded = callback; },
@@ -302,6 +337,7 @@ const document = {
         return {click() {}};
     },
     getElementById(id) {
+        if (id === 'hw-all-findings') return uiFindings;
         if ([...chartLinks, ...detailLinks].includes(id)) {
             return {focus() {
                 assert.strictEqual(tabShows.at(-1), detailLinks.includes(id) ? '#hw-tab-details' : '#hw-tab-timeline');
@@ -335,6 +371,18 @@ const quickValue = (group, title) => quickRow(group, title).children[0].children
 const quickNote = (group, title) => quickRow(group, title).children.find(part => part.selector.includes('hw-overview-caption'))?.label;
 const quickFlag = (group, title) => quickRow(group, title).children[0].children[0].children[0]?.children[1].label.trim();
 runUi();
+uiFindings.visible = true;
+uiFindings.scrollHeight = 400;
+uiFindings.clientHeight = 180;
+handlers['.hw-tabs [role="tab"]:shown.bs.tab'].call({id: 'hw-tab-details'});
+assert(uiFindings.classes.has('hw-findings-scrollable') && uiFindings.attributes.tabindex === '0',
+    'opening Devices & Inventory measures previously hidden findings');
+uiFindings.scrollHeight = 20;
+uiFindings.clientHeight = 20;
+handlers['[object Object]:resize']();
+assert(!uiFindings.classes.has('hw-findings-scrollable') && !('tabindex' in uiFindings.attributes),
+    'resizing re-evaluates whether findings need a scrollbar');
+uiFindings.visible = false;
 assert(texts['#hw-device-profile-status'].includes('Administrator-selected profile'));
 assert(texts['#hw-device-profile-fan'].includes('Installed (owner-confirmed)'));
 assert(appended.some(item => item.target === '#hw-device-profile-facts' &&

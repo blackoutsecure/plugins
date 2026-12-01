@@ -1,3 +1,12 @@
+function syncHwFindingsOverflow(list) {
+    if (!list || !list.getClientRects().length) return;
+    list.classList.add('hw-findings-scrollable');
+    const scrollable = list.scrollHeight > list.clientHeight + 1;
+    list.classList.toggle('hw-findings-scrollable', scrollable);
+    if (scrollable) list.setAttribute('tabindex', '0');
+    else list.removeAttribute('tabindex');
+}
+
 function renderHwOverview(data, end, temperature, unavailable) {
     'use strict';
     const r = data.resources || {}, s = data.summary || {};

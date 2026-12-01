@@ -36,6 +36,8 @@
 - Organized Devices & Inventory by component, with carrier and routing roles
   side by side, a device-reported NVMe spare gauge, and searchable technical
   tables that expand only when needed.
+- Refined the Latest findings panel so its keyboard-accessible scrollbar
+  appears only when findings overflow.
 - Converted CPU and NVMe threshold inputs and labels with the temperature
   unit selector while retaining whole Celsius values in saved settings.
 - Added a Settings About section with installed versions, dependency status,
