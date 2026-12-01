@@ -42,6 +42,13 @@ Explore saved temperature readings over a selected time range.
 Network carrier and route roles alongside NVMe and ZFS health. Device and
 network identifiers are redacted.
 
+### Motherboard and firmware
+
+![Motherboard support and firmware evidence](docs/hardware/screenshots/firmware.png)
+
+Reported firmware, unverified board references, and manufacturer support links.
+Catalog checks remain opt-in.
+
 ### Settings and diagnostics
 
 ![Hardware Health settings](docs/hardware/screenshots/settings.png)
