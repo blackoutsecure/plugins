@@ -82,14 +82,19 @@ not removed.
   **Clear history** deletes both the current history and any remaining legacy
   CSV.
 - **Settings** groups Behavior, Providers, Targets, Scheduling, Traffic Shaping,
-  and About in focused subtabs. To run one test without changing your defaults, open
+  and About in focused subtabs. A provider that needs acknowledgement can be
+  enabled from either its overview switch or provider settings. Both paths open
+  the same disclosure with official links; **I agree and continue** records the
+  acknowledgement and enables it, while backing out leaves it disabled. To run
+  one test without changing your defaults, open
   **Run a specific test** on Overview, select
   **Network source** and **Measurement target**, then click **Run with these
   options**. Provider settings list capabilities and link to provider policies
   and terms. Scheduling and Traffic Shaping are independent: measurements can
   run without changing pipes, while pipe creation remains a confirmed action
   and update history records each change. About shows the installed package, build hash,
-  ABI, architecture, and separately supplied measurement clients.
+  ABI, architecture, and every built-in or external provider engine with its
+  current target-readiness state.
 - Add the **Speedtest** widget to the OPNsense dashboard for the latest
   measurement and average latency, download, and upload.
 
@@ -128,13 +133,23 @@ probe measurements and scores are unchanged.
 
 ### Configure providers and targets
 
-**Public targets** come from the enabled providers' catalogs and cannot be
-edited or deleted. Use **Check updates** for one provider or **Check provider
-catalog updates** for all of them. Automatic checks use the configured
-interval and also look for missing catalogs. **Included** is the operator's
-choice; **Available** reflects catalog presence. A refresh updates provider
-data without resetting exclusions or deleting custom targets. Reachability is
-checked during selection, so catalog presence alone does not guarantee success.
+The **All targets** catalog combines persisted public and custom targets from
+every provider, even while that provider is disabled. Filter by provider,
+source, provider state, target inclusion/availability, or endpoint presence;
+the built-in search and sortable columns support further organization. A
+disabled provider remains unavailable to measurement selection, but its
+catalog is retained and visible.
+
+**Public targets** come from provider catalogs and cannot be edited or
+deleted. Use **Check updates** for one provider or **Check provider catalog
+updates** for all of them. Manual checks can inventory disabled providers when
+their client and consent requirements allow it; automatic checks continue to
+focus on enabled providers. Automatic checks use the configured interval and
+also look for missing catalogs. **Included** is the operator's choice;
+**Available** reflects catalog presence. A refresh updates provider data
+without resetting exclusions or deleting custom targets. Reachability is
+checked during selection, so catalog presence alone does not guarantee
+success.
 
 **Custom targets** can be added, edited, removed, or disabled. Use a target
 compatible with the selected provider:
@@ -223,16 +238,16 @@ does not mistake them for operator-owned packages.
 | LibreSpeed | Public JSON or custom endpoints | OPNsense Python standard library | HTTP download, upload, latency, jitter | Enabled |
 | Cloudflare | Automatic edge target | OPNsense Python standard library | HTTP download/upload; latency; packet loss not supplied | Enabled |
 | M-Lab NDT7 | Locate v2 | OPNsense Python TLS/WebSocket client | TCP download/upload and minimum RTT; retransmit metadata | Disabled; consent required |
-| iperf3 | Operator-managed only | Optional OPNsense `iperf3` package, installed on demand | TCP download/upload; UDP offered-rate throughput, jitter, packet loss | Disabled |
+| iperf3 | Operator-managed only | Optional OPNsense `iperf3` package, installed on demand | TCP download/upload; UDP offered-rate throughput, jitter, packet loss | Enabled; requires a configured server |
 
 Provider cards link to each operator's site, source, policy, and terms. The
 plugin deliberately surfaces trust and data-flow differences:
 
 - Speedtest.net/Ookla's proprietary CLI EULA is personal/non-commercial and
-  restricts use on routers or other non-personal network devices. Saving an
-  explicit acknowledgement enables the provider; clearing it disables the
-  provider. Only acknowledge if the terms allow use on your appliance. An
-  already installed, compatible FreeBSD `speedtest-cli` can be reused.
+  restricts use on routers or other non-personal network devices. Enabling it
+  opens a required acknowledgement; backing out leaves the provider disabled.
+  Only agree if the terms allow use on your appliance. An already installed,
+  compatible FreeBSD `speedtest-cli` can be reused.
 - LibreSpeed is LGPL software, but public servers are independently operated;
   the plugin does not enable telemetry or result sharing.
 - Cloudflare's service page documents IP truncation and anonymized measurement

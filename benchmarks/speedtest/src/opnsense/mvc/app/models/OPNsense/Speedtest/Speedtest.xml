@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/speedtest</mount>
-    <version>1.2.2</version>
+    <version>1.2.4</version>
     <description>Multi-provider internet speed testing</description>
     <items>
         <ooklaEnabled type="BooleanField">
@@ -28,7 +28,7 @@
             <Required>Y</Required>
         </ndt7Consent>
         <iperf3Enabled type="BooleanField">
-            <default>0</default>
+            <default>1</default>
             <Required>Y</Required>
         </iperf3Enabled>
         <defaultProvider type="OptionField">
@@ -226,6 +226,9 @@
                 <baseUrl type="UrlField">
                     <Required>N</Required>
                 </baseUrl>
+                <endpoint type="TextField">
+                    <Required>N</Required>
+                </endpoint>
                 <host type="TextField">
                     <Required>N</Required>
                 </host>

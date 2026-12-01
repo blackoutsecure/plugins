@@ -60,14 +60,90 @@ class SettingsController extends ApiMutableModelControllerBase
 
     private function searchServers(?string $source)
     {
-        $filter = null;
+        $providerFilter = strtolower(trim((string)$this->request->getPost('providerFilter')));
+        $sourceFilter = strtolower(trim((string)$this->request->getPost('sourceFilter')));
+        $providerStateFilter = strtolower(trim((string)$this->request->getPost('providerStateFilter')));
+        $stateFilter = strtolower(trim((string)$this->request->getPost('stateFilter')));
+        $providerFilter = $providerFilter ?: 'all';
+        $sourceFilter = $sourceFilter ?: 'all';
+        $providerStateFilter = $providerStateFilter ?: 'all';
+        $stateFilter = $stateFilter ?: 'all';
         if ($source !== null) {
-            $filter = function ($record) use ($source) {
-                return strtolower((string)$record->source) === $source;
-            };
+            $sourceFilter = strtolower($source);
         }
+        $model = $this->getModel();
+        $providerStates = [];
+        $providerActive = function (string $provider) use ($model, &$providerStates): bool {
+            $provider = strtolower($provider);
+            if (array_key_exists($provider, $providerStates)) {
+                return $providerStates[$provider];
+            }
+            $enabled = $model->getNodeByReference($provider . 'Enabled');
+            $consent = $model->getNodeByReference($provider . 'Consent');
+            return $providerStates[$provider] = (
+                $enabled !== null &&
+                (string)$enabled === '1' &&
+                ($consent === null || (string)$consent === '1')
+            );
+        };
+        $filter = function ($record) use (
+            $providerFilter,
+            $sourceFilter,
+            $providerStateFilter,
+            $stateFilter,
+            $providerActive
+        ) {
+            $provider = strtolower((string)$record->provider);
+            $recordSource = strtolower((string)$record->source);
+            $included = (string)$record->enabled === '1';
+            $available = (string)$record->available === '1';
+            $hasEndpoint = (
+                trim((string)$record->endpoint) !== '' ||
+                trim((string)$record->baseUrl) !== '' ||
+                trim((string)$record->host) !== ''
+            );
+            if ($providerFilter !== 'all' && $provider !== $providerFilter) {
+                return false;
+            }
+            if ($sourceFilter !== 'all' && $recordSource !== $sourceFilter) {
+                return false;
+            }
+            if (
+                ($providerStateFilter === 'active' && !$providerActive($provider)) ||
+                ($providerStateFilter === 'inactive' && $providerActive($provider))
+            ) {
+                return false;
+            }
+            return match ($stateFilter) {
+                'included' => $included,
+                'excluded' => !$included,
+                'available' => $available,
+                'unavailable' => !$available,
+                'with-endpoint' => $hasEndpoint,
+                'missing-endpoint' => !$hasEndpoint,
+                default => true,
+            };
+        };
         $result = $this->searchBase('servers.server', null, 'provider', $filter);
         foreach ($result['rows'] ?? [] as $index => $record) {
+            $provider = strtolower((string)($record['provider'] ?? ''));
+            $result['rows'][$index]['providerEnabled'] = $providerActive($provider) ? '1' : '0';
+            $endpoint = trim((string)($record['endpoint'] ?? ''));
+            if ($endpoint === '') {
+                $endpoint = trim((string)($record['baseUrl'] ?? ''));
+            }
+            if ($endpoint === '' && !empty($record['host'])) {
+                $host = trim((string)$record['host']);
+                $port = (int)($record['port'] ?? 0);
+                if (str_contains($host, ':') && !str_starts_with($host, '[')) {
+                    $host = '[' . $host . ']';
+                }
+                $endpoint = $host . ($port > 0 ? ':' . $port : '');
+            }
+            $result['rows'][$index]['endpoint'] = $endpoint;
+            if (empty($record['baseUrl']) && $endpoint !== '') {
+                $result['rows'][$index]['baseUrl'] = $endpoint;
+            }
             if (
                 strtolower((string)($record['provider'] ?? '')) === 'cloudflare' &&
                 strtolower((string)($record['source'] ?? '')) === 'public' &&
@@ -116,6 +192,11 @@ class SettingsController extends ApiMutableModelControllerBase
         return $this->toggleBase('servers.server', $uuid, $enabled);
     }
 
+    public function toggleTargetAction($uuid, $enabled = null)
+    {
+        return $this->toggleBase('servers.server', $uuid, $enabled);
+    }
+
     public function toggleProviderAction($provider, $enabled = null)
     {
         if (!$this->request->isPost()) {
@@ -137,23 +218,23 @@ class SettingsController extends ApiMutableModelControllerBase
             $newValue = ($enabled === '0' || $enabled === '1')
                 ? (string)$enabled
                 : ((string)$node === '1' ? '0' : '1');
-            if (
-                $provider === 'ookla' &&
-                $newValue === '1' &&
-                (string)$model->ooklaConsent !== '1'
-            ) {
-                throw new UserException(
-                    gettext('Ookla requires acceptance of the CLI terms and privacy policy for this device.')
-                );
-            }
-            if (
-                $provider === 'ndt7' &&
-                $newValue === '1' &&
-                (string)$model->ndt7Consent !== '1'
-            ) {
-                throw new UserException(
-                    gettext('M-Lab NDT7 requires consent to publish measurement data and the client IP.')
-                );
+            $consentField = [
+                'ookla' => 'ooklaConsent',
+                'ndt7' => 'ndt7Consent',
+            ][$provider] ?? null;
+            if ($consentField !== null && $newValue === '1') {
+                $consent = $model->getNodeByReference($consentField);
+                if ((string)$consent !== '1') {
+                    if ((string)$this->request->getPost('acceptConsent') !== '1') {
+                        $message = $provider === 'ookla'
+                            ? gettext('Ookla requires acceptance of the CLI terms and privacy policy for this device.')
+                            : gettext(
+                                'M-Lab NDT7 requires consent to publish measurement data and the client IP.'
+                            );
+                        throw new UserException($message);
+                    }
+                    $consent->setValue('1');
+                }
             }
             $node->setValue($newValue);
             return $this->validateAndSave();
@@ -179,6 +260,16 @@ class SettingsController extends ApiMutableModelControllerBase
         $name = trim((string)$node->name);
         $serverId = trim((string)$node->serverId);
         $baseUrl = trim((string)$node->baseUrl);
+        $host = trim((string)$node->host);
+        $port = (int)(string)$node->port;
+        $endpoint = $baseUrl;
+        if ($endpoint === '' && $host !== '') {
+            if (str_contains($host, ':') && !str_starts_with($host, '[')) {
+                $host = '[' . $host . ']';
+            }
+            $endpoint = $host . ($port > 0 ? ':' . $port : '');
+        }
+        $node->endpoint->setValue($endpoint);
 
         if ($source !== 'custom') {
             throw new UserException(gettext('Public targets are managed automatically and cannot be edited.'));

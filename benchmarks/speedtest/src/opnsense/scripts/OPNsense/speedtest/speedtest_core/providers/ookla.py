@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urlsplit
 
 from .base import ProviderAdapter
-from ..config import Settings
+from ..config import Settings, normalize_http_url
 from ..errors import ProviderUnavailableError
 from ..models import ProbeResult, Server, SpeedResult
 from ..network import public_addresses
@@ -558,6 +558,19 @@ class OoklaAdapter(ProviderAdapter):
                 "port": server_payload.get("port", server.port),
                 "ip": server_payload.get("ip", ""),
             }
+            try:
+                server_port = int(server_metadata.get("port") or 0)
+            except (TypeError, ValueError):
+                server_port = server.port
+            host, endpoint_port = self._endpoint_host(
+                Server(
+                    provider="ookla",
+                    name=server.name,
+                    host=str(server_metadata.get("host") or ""),
+                    port=server_port,
+                    base_url=server.base_url,
+                )
+            )
             resolved = Server(
                 provider="ookla",
                 name=server_payload.get("name", server.name),
@@ -565,8 +578,8 @@ class OoklaAdapter(ProviderAdapter):
                 location=server_payload.get("location", server.location),
                 country=server_payload.get("country", server.country),
                 base_url=server.base_url,
-                host=server.host,
-                port=server.port,
+                host=host,
+                port=endpoint_port,
                 source=server.source,
                 uuid=server.uuid,
             )
@@ -609,12 +622,24 @@ class OoklaAdapter(ProviderAdapter):
                 legacy_packet_loss = round(float(legacy_packet_loss), 2)
             except (TypeError, ValueError):
                 legacy_packet_loss = None
+        legacy_url = normalize_http_url(str(legacy_server.get("url") or ""))
+        legacy_host_value = str(legacy_server.get("host") or "").strip()
+        legacy_parsed = urlsplit(
+            legacy_host_value if "://" in legacy_host_value else "//" + legacy_host_value
+        )
+        try:
+            legacy_port = int(legacy_server.get("port") or legacy_parsed.port or 0)
+        except (TypeError, ValueError):
+            legacy_port = 0
         resolved = Server(
             provider="ookla",
             name=legacy_server.get("sponsor", server.name),
             server_id=str(legacy_server.get("id", server.server_id)),
             location=legacy_server.get("name", server.location),
             country=legacy_server.get("country", server.country),
+            base_url=legacy_url or server.base_url,
+            host=legacy_parsed.hostname or legacy_host_value.split(":")[0],
+            port=legacy_port or server.port,
             source=server.source,
             uuid=server.uuid,
         )

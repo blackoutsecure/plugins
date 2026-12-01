@@ -138,8 +138,9 @@ class SpeedtestOrchestrator:
             package_error = str(exc)
 
         components = []
-        for provider_id, adapter in self.adapters.items():
-            status = adapter.with_dependency_status(adapter.status(self.settings))
+        for status in self.provider_status()["providers"]:
+            provider_id = status["id"]
+            adapter = self.adapters[provider_id]
             dependency = status.get("dependency") or {}
             version = status.get("message", "")
             if provider_id == "ookla" and status.get("available"):
@@ -156,10 +157,15 @@ class SpeedtestOrchestrator:
                 role_parts.append("optional package " + status["optionalPackage"])
             components.append(
                 {
+                    "providerId": provider_id,
                     "name": status["label"],
                     "version": version,
                     "website": status.get("website", ""),
                     "status": "available" if status.get("available") else "unavailable",
+                    "enabled": bool(status.get("enabled")),
+                    "activeServers": int(status.get("activeServers", 0)),
+                    "configuredServers": int(status.get("configuredServers", 0)),
+                    "supportsPublicDiscovery": bool(status.get("supportsPublicDiscovery")),
                     "required": bool(dependency and dependency.get("required")),
                     "dependency": dependency,
                     "optionalPackage": dependency.get("package", "") if dependency else "",
@@ -225,15 +231,23 @@ class SpeedtestOrchestrator:
         warnings = []
         providers = []
         for provider_id in self.provider_ids(requested):
-            if not self.settings.providers.get(provider_id, False):
-                warnings.append(f"{provider_id} is disabled")
-                continue
             adapter = self.adapters[provider_id]
             if not getattr(adapter, "supports_discovery", True):
                 if requested != "all":
                     warnings.append(
                         f"{provider_id} uses operator-managed targets and has no public discovery"
                     )
+                continue
+            status = adapter.status(self.settings)
+            if status.get("requiresConsent") and not status.get("consented"):
+                warnings.append(
+                    status.get("message", f"{provider_id} requires consent before discovery")
+                )
+                continue
+            if not status.get("available"):
+                warnings.append(
+                    status.get("message", f"{provider_id} is not available for discovery")
+                )
                 continue
             try:
                 discovered = adapter.discover(self.settings)
@@ -393,6 +407,9 @@ class SpeedtestOrchestrator:
             "location": server.location,
             "country": server.country,
             "baseUrl": server.base_url,
+            "endpoint": server.endpoint,
+            "host": server.host,
+            "port": server.port,
             "source": server.source,
             "enabled": server.enabled,
             "available": server.available,
@@ -413,6 +430,7 @@ class SpeedtestOrchestrator:
             "location": server.location,
             "country": server.country,
             "baseUrl": server.base_url,
+            "endpoint": server.endpoint,
             "host": server.host,
             "port": str(server.port) if server.port else "",
             "downloadPath": server.download_path,
@@ -641,6 +659,7 @@ class SpeedtestOrchestrator:
             "serverId": chosen.server.server_id,
             "serverUuid": chosen.server.uuid,
             "server": chosen.server.selection_name,
+            "serverEndpoint": chosen.server.endpoint,
             "latency": round(chosen.latency, 2) if chosen.samples else None,
             "jitter": round(chosen.jitter, 2) if chosen.samples else None,
             "score": round(chosen.score, 2) if chosen.samples else None,

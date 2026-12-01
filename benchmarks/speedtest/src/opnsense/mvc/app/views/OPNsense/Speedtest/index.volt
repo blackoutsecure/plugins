@@ -176,33 +176,51 @@
         border-color: var(--opn-speedtest-green);
     }
     .opn-provider-settings {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
         border-top: 1px solid var(--opn-speedtest-rule);
     }
     .opn-provider-settings section {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(24rem, 0.75fr);
+        gap: 0 2rem;
         min-width: 0;
-        padding: 1rem 1.25rem;
+        padding: 1.25rem;
         border-bottom: 1px solid var(--opn-speedtest-rule);
     }
-    .opn-provider-settings section:nth-child(odd) {
-        border-right: 1px solid var(--opn-speedtest-rule);
+    .opn-provider-settings section:last-child {
+        border-bottom: 0;
+    }
+    .opn-provider-info,
+    .opn-provider-config {
+        min-width: 0;
+    }
+    .opn-provider-config {
+        padding-left: 2rem;
+        border-left: 1px solid var(--opn-speedtest-rule);
     }
     .opn-provider-settings h3 {
         margin: 0 0 0.25rem;
         font-size: 1.2rem;
     }
     .opn-provider-settings .provider-subtitle {
-        min-height: 2.6rem;
+        max-width: 76ch;
         margin-bottom: 0.75rem;
         opacity: 0.72;
     }
     .opn-provider-links {
-        min-height: 2rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 0.75rem;
         margin-bottom: 0.5rem;
     }
     .opn-provider-links a {
-        margin-right: 0.75rem;
+        white-space: nowrap;
+    }
+    .opn-provider-consent-status:empty {
+        display: none;
+    }
+    .opn-provider-config .form-group {
+        margin-right: 0;
+        margin-left: 0;
     }
     .opn-provider-save {
         margin-top: 0.75rem;
@@ -223,6 +241,48 @@
     .opn-catalog-policy {
         max-width: 72ch;
         margin: 0;
+    }
+    .opn-target-provider-summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+    .opn-target-provider-card {
+        min-width: 0;
+        padding: 0.75rem;
+        border: 1px solid var(--opn-speedtest-rule);
+        border-radius: 3px;
+    }
+    .opn-target-provider-card header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.4rem;
+    }
+    .opn-target-provider-card h4 {
+        margin: 0;
+        font-size: 1rem;
+    }
+    .opn-target-provider-card p {
+        min-height: 2.6em;
+        margin: 0.35rem 0 0.6rem;
+        opacity: 0.72;
+    }
+    .opn-target-filters {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(10rem, 1fr)) auto;
+        align-items: end;
+        gap: 0.75rem;
+        margin: 1rem 0;
+    }
+    .opn-target-filters label {
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+    .opn-target-filter-actions {
+        white-space: nowrap;
     }
     .opn-schedule-strip {
         display: flex;
@@ -706,15 +766,24 @@
         .opn-phase-track {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .opn-provider-settings {
+        .opn-provider-settings section {
             grid-template-columns: 1fr;
+            gap: 1rem 0;
         }
-        .opn-provider-settings section:nth-child(odd) {
-            border-right: 0;
+        .opn-provider-config {
+            padding: 1rem 0 0;
+            border-top: 1px solid var(--opn-speedtest-rule);
+            border-left: 0;
         }
         .opn-catalog-actions {
             align-items: flex-start;
             flex-direction: column;
+        }
+        .opn-target-filters {
+            grid-template-columns: 1fr;
+        }
+        .opn-target-filter-actions .btn {
+            width: 100%;
         }
         .opn-schedule-strip {
             align-items: flex-start;
@@ -1070,13 +1139,10 @@
 
         <div class="tab-pane fade" id="speedtest-settings-shaping">
             <h2>{{ lang._('Traffic Shaping') }}</h2>
-            <div class="alert alert-warning">
-                {{ lang._('Automatic shaping is off by default and is independent of scheduling. Enable it only after reviewing the selected WAN interface and existing traffic-shaper rules. Speedtest traffic itself is excluded from rules created here.') }}
-            </div>
             <div class="content-box opn-settings-surface">
                 <h3>{{ lang._('Automatic pipe updates') }}</h3>
                 <p class="help-block">
-                    {{ lang._('The updater uses the best valid hourly result from recent days, lowers immediately when the configured safety margin requires it, and raises only after repeated healthy days. Existing pipes on the selected interface are detected and updated; ambiguous or missing pipes are reported without changing anything.') }}
+                    {{ lang._('Pipe rates are calculated from the best valid hourly results in recent days. Rates decrease immediately when the configured safety margin requires it, and increase only after repeated healthy results. Only existing, uniquely identified pipes on the selected interface are updated; missing or ambiguous pipes are reported and left unchanged.') }}
                 </p>
                 {{ partial("layout_partials/base_form", ['fields':shaperForm, 'id':'frm_speedtest_shaper']) }}
                 <div class="opn-shaper-summary">
@@ -1189,59 +1255,83 @@
             <h2>{{ lang._('Provider settings') }}</h2>
             <div class="content-box opn-provider-settings">
                 <section id="speedtest-provider-settings-cloudflare" data-provider-settings="cloudflare">
-                    <h3>Cloudflare</h3>
-                    <p class="provider-subtitle" id="speedtest-provider-description-cloudflare"></p>
-                    <div class="opn-provider-links" id="speedtest-provider-links-cloudflare"></div>
-                    {{ partial("layout_partials/base_form", ['fields':providerForms['cloudflare'], 'id':'frm_speedtest_provider_cloudflare']) }}
-                    <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                            type="button" data-provider="cloudflare"
-                            data-form-id="frm_speedtest_provider_cloudflare">
-                        {{ lang._('Save Cloudflare') }}
-                    </button>
+                    <div class="opn-provider-info">
+                        <h3>Cloudflare</h3>
+                        <p class="provider-subtitle" id="speedtest-provider-description-cloudflare"></p>
+                        <div class="opn-provider-links" id="speedtest-provider-links-cloudflare"></div>
+                    </div>
+                    <div class="opn-provider-config">
+                        {{ partial("layout_partials/base_form", ['fields':providerForms['cloudflare'], 'id':'frm_speedtest_provider_cloudflare']) }}
+                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
+                                type="button" data-provider="cloudflare"
+                                data-form-id="frm_speedtest_provider_cloudflare">
+                            {{ lang._('Save Cloudflare') }}
+                        </button>
+                    </div>
                 </section>
                 <section id="speedtest-provider-settings-librespeed" data-provider-settings="librespeed">
-                    <h3>LibreSpeed</h3>
-                    <p class="provider-subtitle" id="speedtest-provider-description-librespeed"></p>
-                    <div class="opn-provider-links" id="speedtest-provider-links-librespeed"></div>
-                    {{ partial("layout_partials/base_form", ['fields':providerForms['librespeed'], 'id':'frm_speedtest_provider_librespeed']) }}
-                    <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                            type="button" data-provider="librespeed"
-                            data-form-id="frm_speedtest_provider_librespeed">
-                        {{ lang._('Save LibreSpeed') }}
-                    </button>
+                    <div class="opn-provider-info">
+                        <h3>LibreSpeed</h3>
+                        <p class="provider-subtitle" id="speedtest-provider-description-librespeed"></p>
+                        <div class="opn-provider-links" id="speedtest-provider-links-librespeed"></div>
+                    </div>
+                    <div class="opn-provider-config">
+                        {{ partial("layout_partials/base_form", ['fields':providerForms['librespeed'], 'id':'frm_speedtest_provider_librespeed']) }}
+                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
+                                type="button" data-provider="librespeed"
+                                data-form-id="frm_speedtest_provider_librespeed">
+                            {{ lang._('Save LibreSpeed') }}
+                        </button>
+                    </div>
                 </section>
                 <section id="speedtest-provider-settings-ookla" data-provider-settings="ookla">
-                    <h3>Speedtest.net (Ookla)</h3>
-                    <p class="provider-subtitle" id="speedtest-provider-description-ookla"></p>
-                    <div class="opn-provider-links" id="speedtest-provider-links-ookla"></div>
-                    {{ partial("layout_partials/base_form", ['fields':providerForms['ookla'], 'id':'frm_speedtest_provider_ookla']) }}
-                    <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                            type="button" data-provider="ookla"
-                            data-form-id="frm_speedtest_provider_ookla">
-                        {{ lang._('Save Speedtest.net (Ookla)') }}
-                    </button>
+                    <div class="opn-provider-info">
+                        <h3>Speedtest.net (Ookla)</h3>
+                        <p class="provider-subtitle" id="speedtest-provider-description-ookla"></p>
+                        <div class="opn-provider-links" id="speedtest-provider-links-ookla"></div>
+                        <div class="help-block opn-provider-consent-status"
+                             id="speedtest-provider-consent-status-ookla"></div>
+                    </div>
+                    <div class="opn-provider-config">
+                        {{ partial("layout_partials/base_form", ['fields':providerForms['ookla'], 'id':'frm_speedtest_provider_ookla']) }}
+                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
+                                type="button" data-provider="ookla"
+                                data-form-id="frm_speedtest_provider_ookla">
+                            {{ lang._('Save Speedtest.net (Ookla)') }}
+                        </button>
+                    </div>
                 </section>
                 <section id="speedtest-provider-settings-ndt7" data-provider-settings="ndt7">
-                    <h3>M-Lab NDT7</h3>
-                    <p class="provider-subtitle" id="speedtest-provider-description-ndt7"></p>
-                    <div class="opn-provider-links" id="speedtest-provider-links-ndt7"></div>
-                    {{ partial("layout_partials/base_form", ['fields':providerForms['ndt7'], 'id':'frm_speedtest_provider_ndt7']) }}
-                    <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                            type="button" data-provider="ndt7"
-                            data-form-id="frm_speedtest_provider_ndt7">
-                        {{ lang._('Save NDT7') }}
-                    </button>
+                    <div class="opn-provider-info">
+                        <h3>M-Lab NDT7</h3>
+                        <p class="provider-subtitle" id="speedtest-provider-description-ndt7"></p>
+                        <div class="opn-provider-links" id="speedtest-provider-links-ndt7"></div>
+                        <div class="help-block opn-provider-consent-status"
+                             id="speedtest-provider-consent-status-ndt7"></div>
+                    </div>
+                    <div class="opn-provider-config">
+                        {{ partial("layout_partials/base_form", ['fields':providerForms['ndt7'], 'id':'frm_speedtest_provider_ndt7']) }}
+                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
+                                type="button" data-provider="ndt7"
+                                data-form-id="frm_speedtest_provider_ndt7">
+                            {{ lang._('Save NDT7') }}
+                        </button>
+                    </div>
                 </section>
                 <section id="speedtest-provider-settings-iperf3" data-provider-settings="iperf3">
-                    <h3>iperf3</h3>
-                    <p class="provider-subtitle" id="speedtest-provider-description-iperf3"></p>
-                    <div class="opn-provider-links" id="speedtest-provider-links-iperf3"></div>
-                    {{ partial("layout_partials/base_form", ['fields':providerForms['iperf3'], 'id':'frm_speedtest_provider_iperf3']) }}
-                    <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                            type="button" data-provider="iperf3"
-                            data-form-id="frm_speedtest_provider_iperf3">
-                        {{ lang._('Save iperf3') }}
-                    </button>
+                    <div class="opn-provider-info">
+                        <h3>iperf3</h3>
+                        <p class="provider-subtitle" id="speedtest-provider-description-iperf3"></p>
+                        <div class="opn-provider-links" id="speedtest-provider-links-iperf3"></div>
+                    </div>
+                    <div class="opn-provider-config">
+                        {{ partial("layout_partials/base_form", ['fields':providerForms['iperf3'], 'id':'frm_speedtest_provider_iperf3']) }}
+                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
+                                type="button" data-provider="iperf3"
+                                data-form-id="frm_speedtest_provider_iperf3">
+                            {{ lang._('Save iperf3') }}
+                        </button>
+                    </div>
                 </section>
             </div>
         </div>
@@ -1249,12 +1339,12 @@
         <div class="tab-pane fade" id="speedtest-settings-targets">
             <h2>{{ lang._('Global target catalog') }}</h2>
             <div class="alert alert-info">
-                {{ lang._("The package ships provider adapters, not a bundled volatile server snapshot. Public targets are refreshed from each enabled provider at runtime and cached locally; this preserves stable inclusion choices without waiting for a plugin release.") }}
+                {{ lang._("The package ships provider adapters, not a bundled volatile server snapshot. Manual refresh inventories every provider that supports catalog discovery, including disabled providers when its client and consent requirements allow; automatic refresh continues to focus on enabled measurement networks.") }}
             </div>
             <div class="alert alert-warning" id="speedtest-refresh-status" style="display:none"></div>
             <div class="opn-catalog-actions">
                 <p class="help-block opn-catalog-policy">
-                    {{ lang._('Disabled providers remain in the managed catalog for future use, but their targets are removed from automatic/manual run selection until the provider is enabled again.') }}
+                    {{ lang._('Catalog records remain visible when a provider is disabled. A disabled provider is not selectable for a measurement, but its public and custom targets can still be inspected and organized here.') }}
                 </p>
                 <button class="btn btn-default" id="refreshServersAct" type="button">
                     <b>{{ lang._('Check provider catalog updates') }}</b>
@@ -1262,16 +1352,58 @@
                 </button>
             </div>
             <div class="content-box">
-                <h3>{{ lang._('Public targets') }}</h3>
+                <h3>{{ lang._('All targets') }}</h3>
                 <p class="help-block">
-                    {{ lang._('Provider-managed targets. Refresh updates availability and metadata only; inclusion choices are preserved.') }}
+                    {{ lang._('Public and custom targets from every provider. Search, filter, sort, and toggle target inclusion without changing provider enablement.') }}
                 </p>
-                {{ partial('layout_partials/base_bootgrid_table', publicServerGrid) }}
+                <div class="opn-target-provider-summary" id="speedtest-target-provider-summary"></div>
+                <div class="opn-target-filters" id="speedtest-target-filters">
+                    <div>
+                        <label for="speedtest-target-provider-filter">{{ lang._('Provider') }}</label>
+                        <select class="form-control" id="speedtest-target-provider-filter">
+                            <option value="all">{{ lang._('All providers') }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="speedtest-target-source-filter">{{ lang._('Source') }}</label>
+                        <select class="form-control" id="speedtest-target-source-filter">
+                            <option value="all">{{ lang._('Public and custom') }}</option>
+                            <option value="public">{{ lang._('Public catalog') }}</option>
+                            <option value="custom">{{ lang._('Custom targets') }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="speedtest-target-provider-state-filter">{{ lang._('Provider state') }}</label>
+                        <select class="form-control" id="speedtest-target-provider-state-filter">
+                            <option value="all">{{ lang._('Any provider state') }}</option>
+                            <option value="active">{{ lang._('Provider active') }}</option>
+                            <option value="inactive">{{ lang._('Provider inactive') }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="speedtest-target-state-filter">{{ lang._('Target state') }}</label>
+                        <select class="form-control" id="speedtest-target-state-filter">
+                            <option value="all">{{ lang._('Any target state') }}</option>
+                            <option value="included">{{ lang._('Included') }}</option>
+                            <option value="excluded">{{ lang._('Excluded') }}</option>
+                            <option value="available">{{ lang._('Available') }}</option>
+                            <option value="unavailable">{{ lang._('Unavailable') }}</option>
+                            <option value="with-endpoint">{{ lang._('Has endpoint') }}</option>
+                            <option value="missing-endpoint">{{ lang._('Missing endpoint') }}</option>
+                        </select>
+                    </div>
+                    <div class="opn-target-filter-actions">
+                        <button class="btn btn-default" id="speedtest-target-clear-filters" type="button">
+                            {{ lang._('Clear filters') }}
+                        </button>
+                    </div>
+                </div>
+                {{ partial('layout_partials/base_bootgrid_table', allServerGrid) }}
             </div>
             <div class="content-box">
-                <h3>{{ lang._('Custom targets') }}</h3>
+                <h3>{{ lang._('Custom target editor') }}</h3>
                 <p class="help-block">
-                    {{ lang._('Operator-managed targets. These can be added, edited, deleted, enabled, or disabled.') }}
+                    {{ lang._('Add, edit, or delete operator-managed targets here. Changes appear in the all-targets view immediately.') }}
                 </p>
                 {{ partial('layout_partials/base_bootgrid_table', serverGrid) }}
             </div>
@@ -1338,11 +1470,15 @@ configctl speedtest serverlist</pre>
                             <span class="text-muted">{{ lang._('Build hash') }}</span>
                         </div>
                     </div>
+                    <h3>{{ lang._('Provider clients and engines') }}</h3>
+                    <p class="help-block">
+                        {{ lang._('Every provider engine is listed below. Built-in engines run inside Speedtest; native clients show their installed package version and whether a target can currently use them.') }}
+                    </p>
                     <table class="table table-condensed opn-about-dependencies" id="speedtest-about-clients">
                         <thead>
                             <tr>
-                                <th>{{ lang._('External client') }}</th>
-                                <th>{{ lang._('Version') }}</th>
+                                <th>{{ lang._('Provider / engine') }}</th>
+                                <th>{{ lang._('Client / version') }}</th>
                                 <th>{{ lang._('Use') }}</th>
                                 <th>{{ lang._('Status') }}</th>
                             </tr>
@@ -1923,6 +2059,11 @@ configctl speedtest serverlist</pre>
             speedtestResultTarget(row, details),
             speedtestRecordedTargetUrl(selection, server)
         );
+        addField(
+            "{{ lang._('Endpoint') }}",
+            speedtestRecordedTargetEndpoint(selection, server),
+            speedtestWebUrl(speedtestRecordedTargetEndpoint(selection, server))
+        );
         addField("{{ lang._('External IP') }}", client.ip || row[1]);
         addField("{{ lang._('Location') }}", speedtestClientLocation(client));
         addField("{{ lang._('ISP / network') }}", speedtestClientNetwork(client));
@@ -2036,6 +2177,26 @@ configctl speedtest serverlist</pre>
         });
     }
 
+    function speedtestAboutProviderUse(component) {
+        if (!component.enabled) {
+            if (component.requiresConsent && !component.consented) {
+                return "{{ lang._('Not used: provider is disabled and requires agreement.') }}";
+            }
+            return "{{ lang._('Not used: provider is disabled.') }}";
+        }
+        if (component.status !== "available") {
+            return "{{ lang._('Enabled, but its measurement client is unavailable.') }}";
+        }
+        const activeServers = Number(component.activeServers || 0);
+        if (activeServers > 0) {
+            return activeServers + " {{ lang._('active target(s); this engine can be selected.') }}";
+        }
+        if (component.providerId === "iperf3") {
+            return "{{ lang._('Client detected; configure an operator-managed target before use.') }}";
+        }
+        return "{{ lang._('Enabled, but no target is currently selectable.') }}";
+    }
+
     function speedtestAboutReload() {
         ajaxCall(url = "/api/speedtest/service/about", sendData = {}, callback = function(data, status) {
             if (!data || data.error) {
@@ -2056,28 +2217,42 @@ configctl speedtest serverlist</pre>
                 packageInfo.product_hash || "{{ lang._('not packaged') }}"
             );
             const clients = Array.isArray(data.dependencies)
-                ? data.dependencies.filter(component => component.dependency?.package)
+                ? data.dependencies.filter(component => component.providerId)
                 : [];
             $('#speedtest-about-clients').toggle(clients.length > 0);
             const body = $('#speedtest-about-dependencies').empty();
-            clients.forEach(function(dependency) {
-                const available = dependency.status === "available";
-                const name = dependency.website
+            clients.forEach(function(component) {
+                const available = component.status === "available";
+                const enabled = component.enabled;
+                const state = !enabled ? "disabled" : (available ? "available" : "unavailable");
+                const name = component.website
                     ? $('<a>')
-                        .attr('href', dependency.website)
+                        .attr('href', component.website)
                         .attr('target', '_blank')
                         .attr('rel', 'noopener noreferrer')
-                        .text(dependency.name)
-                    : $('<span>').text(dependency.name);
+                        .text(component.name)
+                    : $('<span>').text(component.name);
+                const use = $('<div>')
+                    .append($('<div>').text(component.role || ""))
+                    .append(
+                        $('<small>')
+                            .addClass('text-muted')
+                            .css('display', 'block')
+                            .text(speedtestAboutProviderUse(component))
+                    );
                 $('<tr>')
                     .append($('<td>').append(name))
-                    .append($('<td>').text(dependency.version || "\u2014"))
-                    .append($('<td>').text(dependency.role || ""))
+                    .append($('<td>').text(component.version || "\u2014"))
+                    .append($('<td>').append(use))
                     .append(
                         $('<td>').append(
                             $('<span>')
-                                .addClass('label ' + (available ? 'label-success' : 'label-danger'))
-                                .text(dependency.status)
+                                .addClass('label ' + (
+                                    enabled && available
+                                        ? 'label-success'
+                                        : (!enabled ? 'label-default' : 'label-danger')
+                                ))
+                                .text(state)
                         )
                     )
                     .appendTo(body);
@@ -2156,25 +2331,171 @@ configctl speedtest serverlist</pre>
         });
     }
 
-    function speedtestProviderToggle(provider, enabled) {
+    function speedtestProviderById(providerId) {
+        return speedtestProviders.find(function(provider) {
+            return provider.id === providerId;
+        }) || null;
+    }
+
+    function speedtestProviderConsentWarning(provider) {
+        if (provider.id === 'ookla') {
+            return "{{ lang._('The official Speedtest.net CLI is personal, non-commercial software, and its EULA restricts use on routers and other network devices. Only continue if those terms permit use on this firewall.') }}";
+        }
+        if (provider.id === 'ndt7') {
+            return "{{ lang._('M-Lab publishes NDT7 measurement data and the firewall public IP under its CC0 policy. Published data cannot be recalled, and M-Lab recommends no more than four automated tests per day.') }}";
+        }
+        return "{{ lang._('Review the provider terms and data practices before continuing.') }}";
+    }
+
+    function speedtestProviderConsentDialog(provider, onAgree, onDisagree) {
+        const profile = provider.profile || {};
+        const message = $('<div>').addClass('opn-provider-consent');
+        $('<div>').addClass('alert alert-warning')
+            .text(speedtestProviderConsentWarning(provider))
+            .appendTo(message);
+        if (profile.data) {
+            $('<p>').text(profile.data).appendTo(message);
+        }
+        if (profile.license) {
+            $('<p>').append($('<strong>').text("{{ lang._('License and terms:') }} "))
+                .append($('<span>').text(profile.license))
+                .appendTo(message);
+        }
+        const links = $('<p>');
+        [
+            ["{{ lang._('Provider website') }}", profile.website || provider.website],
+            ["{{ lang._('Terms / EULA') }}", profile.terms],
+            ["{{ lang._('Privacy policy') }}", profile.privacy]
+        ].forEach(function(link) {
+            if (!link[1]) {
+                return;
+            }
+            $('<a>')
+                .addClass('btn btn-default btn-sm')
+                .css('margin-right', '0.5rem')
+                .attr('href', link[1])
+                .attr('target', '_blank')
+                .attr('rel', 'noopener noreferrer')
+                .text(link[0] + " ")
+                .append($('<i>').addClass('fa fa-external-link'))
+                .appendTo(links);
+        });
+        links.appendTo(message);
+        $('<p>').addClass('help-block')
+            .text("{{ lang._('Disagreeing or backing out leaves this provider disabled. No settings are changed.') }}")
+            .appendTo(message);
+        BootstrapDialog.show({
+            type: BootstrapDialog.TYPE_WARNING,
+            title: "{{ lang._('Required agreement') }}: " + provider.label,
+            message: message,
+            closable: false,
+            closeByBackdrop: false,
+            closeByKeyboard: false,
+            buttons: [
+                {
+                    label: "{{ lang._('Disagree / back out') }}",
+                    cssClass: 'btn-default',
+                    action: function(dialog) {
+                        if (onDisagree) {
+                            onDisagree();
+                        }
+                        dialog.close();
+                    }
+                },
+                {
+                    label: "{{ lang._('I agree and continue') }}",
+                    cssClass: 'btn-primary',
+                    action: function(dialog) {
+                        dialog.close();
+                        if (onAgree) {
+                            onAgree();
+                        }
+                    }
+                }
+            ]
+        });
+    }
+
+    function speedtestProviderRestoreControl(control, enabled) {
+        if (!control) {
+            return;
+        }
+        control.prop('checked', Boolean(enabled)).prop('disabled', false);
+    }
+
+    function speedtestProviderToggle(provider, enabled, acceptedConsent = false, options = {}) {
         const endpoint = "/api/speedtest/settings/toggle_provider/" +
             encodeURIComponent(provider.id) + "/" + (enabled ? "1" : "0");
-        ajaxCall(endpoint, {}, function(result, status) {
+        const control = options.control || null;
+        ajaxCall(endpoint, acceptedConsent ? {acceptConsent: '1'} : {}, function(result, status) {
             if (status !== 'success' || result?.result !== 'saved') {
                 $('#speedtest-provider-install-status')
                     .removeClass('alert-info alert-success').addClass('alert-danger')
                     .text(result?.error || "{{ lang._('Unable to update provider state.') }}")
                     .show();
+                speedtestProviderRestoreControl(control, provider.enabled);
                 speedtestReloadProviders();
+                if (!options.keepForms) {
+                    speedtestLoadSettingsForms();
+                }
                 return;
+            }
+            provider.enabled = Boolean(enabled);
+            if (acceptedConsent) {
+                provider.consented = true;
             }
             speedtestReconcileProviderDependency(provider.id, function() {
                 speedtestReloadProviders();
                 speedtestRefreshServers(true);
                 speedtestServerlistReload();
                 speedtestAboutReload();
-                speedtestLoadSettingsForms();
+                if (options.keepForms) {
+                    speedtestProviderRestoreControl(control, provider.enabled);
+                } else {
+                    speedtestLoadSettingsForms();
+                }
+                if (options.complete) {
+                    options.complete();
+                }
             });
+        });
+    }
+
+    function speedtestProviderChange(provider, enabled, options = {}) {
+        if (provider.requiresConsent && !provider.consented && enabled) {
+            speedtestProviderConsentDialog(
+                provider,
+                function() {
+                    speedtestProviderToggle(provider, true, true, options);
+                },
+                function() {
+                    speedtestProviderRestoreControl(options.control, provider.enabled);
+                    if (options.onDisagree) {
+                        options.onDisagree();
+                    }
+                }
+            );
+            return;
+        }
+        speedtestProviderToggle(provider, Boolean(enabled), false, options);
+    }
+
+    function speedtestBindProviderFormToggles() {
+        ['cloudflare', 'librespeed', 'ookla', 'ndt7', 'iperf3'].forEach(function(providerId) {
+            $('[id="speedtest.' + providerId + 'Enabled"]')
+                .off('change.speedtestProvider')
+                .on('change.speedtestProvider', function() {
+                    const provider = speedtestProviderById(providerId);
+                    const control = $(this).prop('disabled', true);
+                    if (!provider) {
+                        speedtestProviderRestoreControl(control, false);
+                        return;
+                    }
+                    speedtestProviderChange(provider, this.checked, {
+                        control: control,
+                        keepForms: true
+                    });
+                });
         });
     }
 
@@ -2232,12 +2553,8 @@ configctl speedtest serverlist</pre>
 
     function speedtestRenderProviderProfile(provider) {
         const profile = provider.profile || {};
-        $('#speedtest-provider-description-' + provider.id).text(
-            [
-                profile.trust || "",
-                profile.data ? "{{ lang._('Data') }}: " + profile.data : ""
-            ].filter(function(value) { return value; }).join(" ")
-        );
+        $('#speedtest-provider-description-' + provider.id)
+            .text(profile.trust || profile.data || "");
         const links = $('#speedtest-provider-links-' + provider.id).empty();
         [
             ["{{ lang._('Website') }}", profile.website || provider.website],
@@ -2254,6 +2571,18 @@ configctl speedtest serverlist</pre>
                     .appendTo(links);
             }
         });
+        const consent = $('#speedtest-provider-consent-status-' + provider.id).empty();
+        if (provider.requiresConsent) {
+            consent.append(
+                $('<i>').addClass(
+                    provider.consented ? 'fa fa-check text-success' : 'fa fa-info-circle'
+                ),
+                ' ',
+                provider.consented
+                    ? "{{ lang._('Required provider agreement accepted for this firewall.') }}"
+                    : "{{ lang._('Enabling this provider opens its required agreement.') }}"
+            );
+        }
     }
 
     function speedtestRenderProviderOverview(data) {
@@ -2290,23 +2619,17 @@ configctl speedtest serverlist</pre>
                             .attr('type', 'checkbox')
                             .attr('aria-label', provider.label)
                             .prop('checked', Boolean(provider.enabled))
-                            .prop(
-                                'disabled',
-                                Boolean(
-                                    provider.requiresConsent &&
-                                    !provider.consented &&
-                                    !provider.enabled
-                                )
-                            )
                             .attr(
                                 'title',
                                 provider.requiresConsent && !provider.consented
-                                    ? "{{ lang._('Review consent in provider settings first') }}"
+                                    ? "{{ lang._('Enabling opens the required provider agreement') }}"
                                     : ""
                             )
                             .on('change', function() {
-                                $(this).prop('disabled', true);
-                                speedtestProviderToggle(provider, this.checked);
+                                const control = $(this).prop('disabled', true);
+                                speedtestProviderChange(provider, this.checked, {
+                                    control: control
+                                });
                             })
                     )
                     .append($('<span>').text(
@@ -2406,8 +2729,84 @@ configctl speedtest serverlist</pre>
         });
     }
 
+    function speedtestPopulateTargetProviderFilter() {
+        const select = $('#speedtest-target-provider-filter');
+        const previous = select.val();
+        select.empty().append(
+            $('<option>').val('all').text("{{ lang._('All providers') }}")
+        );
+        speedtestProviders.forEach(function(provider) {
+            $('<option>').val(provider.id).text(provider.label).appendTo(select);
+        });
+        select.val(
+            speedtestProviders.some(provider => provider.id === previous)
+                ? previous
+                : 'all'
+        );
+    }
+
+    function speedtestRenderTargetProviderSummary() {
+        const container = $('#speedtest-target-provider-summary').empty();
+        speedtestProviders.forEach(function(provider) {
+            const publicTargets = Number(provider.publicServers || 0);
+            const totalTargets = Number(provider.configuredServers || 0);
+            const customTargets = Math.max(0, totalTargets - publicTargets);
+            let note;
+            if (!provider.enabled) {
+                note = provider.requiresConsent && !provider.consented
+                    ? "{{ lang._('Agreement required before discovery; no targets can be used yet.') }}"
+                    : "{{ lang._('Provider disabled; cached targets remain visible but are not selectable.') }}";
+            } else if (!provider.available) {
+                note = "{{ lang._('Provider enabled, but its measurement client is unavailable.') }}";
+            } else if (totalTargets === 0 && provider.supportsPublicDiscovery) {
+                note = "{{ lang._('No catalog records yet; use Check provider catalog updates.') }}";
+            } else if (totalTargets === 0 && provider.supportsCustomServers) {
+                note = "{{ lang._('Operator-managed provider; add a target in Custom target editor.') }}";
+            } else {
+                note = provider.activeServers
+                    ? "{{ lang._('Provider and targets are available for measurement selection.') }}"
+                    : "{{ lang._('Targets are cached; enable or include a target to make it selectable.') }}";
+            }
+            const card = $('<div>').addClass('opn-target-provider-card').append(
+                $('<header>').append(
+                    $('<h4>').text(provider.label),
+                    $('<span>')
+                        .addClass('label ' + (
+                            provider.enabled && provider.available
+                                ? 'label-success'
+                                : (provider.enabled ? 'label-danger' : 'label-default')
+                        ))
+                        .text(
+                            provider.enabled
+                                ? (provider.available
+                                    ? "{{ lang._('Active') }}"
+                                    : "{{ lang._('Unavailable') }}")
+                                : "{{ lang._('Inactive') }}"
+                        )
+                ),
+                $('<strong>').text(
+                    totalTargets + " {{ lang._('target(s)') }} \u2022 " +
+                    publicTargets + " {{ lang._('public') }} \u2022 " +
+                    customTargets + " {{ lang._('custom') }}"
+                ),
+                $('<p>').text(note),
+                $('<button>')
+                    .addClass('btn btn-link btn-xs')
+                    .attr('type', 'button')
+                    .text("{{ lang._('Filter to this provider') }}")
+                    .on('click', function() {
+                        $('#speedtest-target-provider-filter').val(provider.id);
+                        $("#{{allServerGrid['table_id']}}").bootgrid("reload");
+                    })
+            );
+            container.append(card);
+        });
+    }
+
     function speedtestRenderProviderStatus(data) {
         speedtestProviders = data.providers;
+        speedtestPopulateTargetProviderFilter();
+        speedtestRenderTargetProviderSummary();
         const select = $('#speedtest-provider');
         const previous = select.val();
         select.find('option:not([value="auto"])').remove();
@@ -2452,6 +2851,7 @@ configctl speedtest serverlist</pre>
         });
         select.val(preserve ? previous : 'auto');
         speedtestRenderServers();
+        speedtestBindProviderFormToggles();
         const available = speedtestHasProvider();
         $('#speedtest-provider-loading')
             .removeClass('alert-info alert-danger').addClass('alert-warning')
@@ -2552,7 +2952,7 @@ configctl speedtest serverlist</pre>
                             ((data.warnings || []).length ? " " + data.warnings.join(" ") : ""))
                         .show();
                 }
-                $("#{{publicServerGrid['table_id']}}").bootgrid("reload");
+                $("#{{allServerGrid['table_id']}}").bootgrid("reload");
                 $("#{{serverGrid['table_id']}}").bootgrid("reload");
                 speedtestSettings.lastRefresh = Math.floor(Date.now() / 1000).toString();
                 speedtestServerlistReload();
@@ -2625,6 +3025,40 @@ configctl speedtest serverlist</pre>
     function speedtestRecordedTargetUrl(probe, measuredServer) {
         return [probe.serverUrl, measuredServer?.baseUrl, measuredServer?.url, probe.server, probe.serverId]
             .map(speedtestWebUrl).find(Boolean) || '';
+    }
+
+    function speedtestServerEndpoint(record) {
+        if (!record || typeof record !== 'object') {
+            return '';
+        }
+        const direct = [record.serverEndpoint, record.endpoint, record.baseUrl, record.url]
+            .find(value => typeof value === 'string' && value.trim());
+        if (direct) {
+            return direct.trim();
+        }
+        let host = typeof record.host === 'string' ? record.host.trim() : '';
+        if (!host) {
+            return '';
+        }
+        if (host.includes(':') && !host.startsWith('[')) {
+            host = '[' + host + ']';
+        }
+        const port = Number(record.port);
+        return host + (Number.isInteger(port) && port > 0 ? ':' + port : '');
+    }
+
+    function speedtestRecordedTargetEndpoint(probe, measuredServer) {
+        const direct = speedtestServerEndpoint(measuredServer) || speedtestServerEndpoint(probe);
+        if (direct) {
+            return direct;
+        }
+        const matches = speedtestServers.filter(server => (
+            server.provider === probe.provider &&
+            (probe.serverUuid && server.uuid
+                ? probe.serverUuid === server.uuid
+                : probe.serverId && String(probe.serverId) === String(server.serverId))
+        ));
+        return matches.length === 1 ? speedtestServerEndpoint(matches[0]) : '';
     }
 
     function speedtestTargetLink(probe, measuredServer) {
@@ -2749,6 +3183,13 @@ configctl speedtest serverlist</pre>
                     item.append(" ", $('<small>').text("{{ lang._('(current catalog)') }}"));
                 }
                 const facts = [];
+                const targetEndpoint = speedtestRecordedTargetEndpoint(
+                    probe,
+                    used ? measuredServer : undefined
+                );
+                if (targetEndpoint) {
+                    facts.push("{{ lang._('Endpoint:') }} " + targetEndpoint);
+                }
                 if (probe.error) {
                     facts.push("{{ lang._('Probe unavailable:') }} " + probe.error);
                 } else {
@@ -2972,9 +3413,21 @@ configctl speedtest serverlist</pre>
     }
 
     $(document).ready(function() {
-        $("#{{publicServerGrid['table_id']}}").UIBootgrid({
-            search: '/api/speedtest/settings/search_public_server/',
-            toggle: '/api/speedtest/settings/toggle_public_server/'
+        $("#{{allServerGrid['table_id']}}").UIBootgrid({
+            search: '/api/speedtest/settings/search_server/',
+            toggle: '/api/speedtest/settings/toggle_target/',
+            options: {
+                selection: false,
+                multiSelect: false,
+                requestHandler: function(request) {
+                    request.providerFilter = $('#speedtest-target-provider-filter').val() || 'all';
+                    request.sourceFilter = $('#speedtest-target-source-filter').val() || 'all';
+                    request.providerStateFilter =
+                        $('#speedtest-target-provider-state-filter').val() || 'all';
+                    request.stateFilter = $('#speedtest-target-state-filter').val() || 'all';
+                    return request;
+                }
+            }
         });
         $("#{{serverGrid['table_id']}}").UIBootgrid({
             search: '/api/speedtest/settings/search_custom_server/',
@@ -2995,6 +3448,19 @@ configctl speedtest serverlist</pre>
     });
 
     $(function() {
+        $('#speedtest-target-filters select').change(function() {
+            $("#{{allServerGrid['table_id']}}").bootgrid("reload");
+        });
+        $('#speedtest-target-clear-filters').click(function() {
+            $('#speedtest-target-filters select').val('all');
+            $("#{{allServerGrid['table_id']}}").bootgrid("reload");
+        });
+        $("#{{allServerGrid['table_id']}}").on('loaded.rs.jquery.bootgrid', function() {
+            speedtestServerlistReload();
+        });
+        $("#{{serverGrid['table_id']}}").on('loaded.rs.jquery.bootgrid', function() {
+            $("#{{allServerGrid['table_id']}}").bootgrid("reload");
+        });
         $('#speedtest-provider').change(function() {
             speedtestRenderServers();
         });
@@ -3012,7 +3478,7 @@ configctl speedtest serverlist</pre>
         $('#speedtest-settings-tabs a[data-toggle="tab"]').on('shown.bs.tab', function(event) {
             const target = $(event.target).attr('href');
             if (target === '#speedtest-settings-targets') {
-                $("#{{publicServerGrid['table_id']}}").bootgrid("reload");
+                $("#{{allServerGrid['table_id']}}").bootgrid("reload");
                 $("#{{serverGrid['table_id']}}").bootgrid("reload");
             } else if (target === '#speedtest-settings-shaping') {
                 speedtestShaperMssReload();

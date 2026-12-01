@@ -16,13 +16,16 @@ function openView(reducedMotion = false) {
     const nodes = new Map();
     const requests = new Map();
     const frames = new Map();
+    const dialogs = [];
     let frameId = 0;
     const makeNode = (tag) => {
         const node = {
             tag,
             attrs: {},
+            props: {},
             value: '',
             children: [],
+            handlers: {},
             text(value) {
                 if (value === undefined) {
                     return this.value;
@@ -34,9 +37,15 @@ function openView(reducedMotion = false) {
                 this.children.push(...children);
                 return this;
             },
+            appendTo(parent) {
+                parent.append(this);
+                return this;
+            },
             attr(name, value) {
                 if (typeof name === 'object') {
                     Object.assign(this.attrs, name);
+                } else if (value === undefined) {
+                    return this.attrs[name];
                 } else {
                     this.attrs[name] = value;
                 }
@@ -46,10 +55,25 @@ function openView(reducedMotion = false) {
                 this.children = [];
                 return this;
             },
-            hasClass: () => false
+            hasClass: () => false,
+            prop(name, value) {
+                if (value === undefined) {
+                    return this.props[name];
+                }
+                this.props[name] = value;
+                return this;
+            },
+            on(events, handler) {
+                this.handlers[events] = handler;
+                return this;
+            },
+            off(events) {
+                delete this.handlers[events];
+                return this;
+            }
         };
         for (const method of [
-            'hide', 'show', 'toggle', 'prop', 'css', 'removeClass', 'toggleClass',
+            'hide', 'show', 'toggle', 'css', 'removeClass', 'toggleClass',
             'addClass', 'each', 'ready'
         ]) {
             node[method] = () => node;
@@ -86,13 +110,24 @@ function openView(reducedMotion = false) {
             return frameId;
         },
         cancelAnimationFrame: (id) => frames.delete(id),
-        ajaxCall: (url, _data, callback) => requests.set(url, callback)
+        ajaxCall: (url, data, callback) => requests.set(url, {data, callback}),
+        BootstrapDialog: {
+            TYPE_WARNING: 'warning',
+            show(config) {
+                dialogs.push(config);
+                return config;
+            }
+        }
     });
     vm.runInContext(script, context);
     return {
         run: (source) => vm.runInContext(source, context),
         text: (selector) => $(selector).text(),
-        respond: (url, payload) => requests.get('/api/speedtest/service/' + url)(payload, 'success'),
+        respond: (url, payload) => requests
+            .get('/api/speedtest/service/' + url).callback(payload, 'success'),
+        request: (url) => requests.get(url),
+        dialog: () => dialogs.at(-1),
+        dialogCount: () => dialogs.length,
         frame(time) {
             const scheduled = [...frames.values()];
             frames.clear();
@@ -258,4 +293,164 @@ test('archive links prefer the recorded endpoint and reject unsafe destinations'
     assert.equal(result.current.current, true);
     assert.equal(result.mismatch, '');
     assert.ok(Array.from(result.rejected).every(value => value === ''));
+});
+
+test('native provider endpoints remain visible when they are not web URLs', () => {
+    const view = openView();
+    const result = view.run(`({
+        recorded: speedtestRecordedTargetEndpoint({
+            provider:'ookla',
+            serverId:'63762',
+            serverEndpoint:'speedtest.example.test:8080'
+        }),
+        measured: speedtestRecordedTargetEndpoint({}, {
+            host:'2001:db8::10',
+            port:5201
+        })
+    })`);
+    assert.equal(result.recorded, 'speedtest.example.test:8080');
+    assert.equal(result.measured, '[2001:db8::10]:5201');
+});
+
+test('provider acknowledgement blocks enabling until the operator agrees', () => {
+    const view = openView();
+    view.run(`
+        speedtestConsentDeclined = false;
+        speedtestProviderChange(
+            {
+                id: 'ookla',
+                label: 'Speedtest.net (Ookla)',
+                enabled: false,
+                requiresConsent: true,
+                consented: false,
+                profile: {
+                    terms: 'https://www.speedtest.net/about/eula',
+                    privacy: 'https://www.speedtest.net/about/privacy',
+                    data: 'Ookla receives the measurement data and public IP.',
+                    license: 'Personal-use EULA'
+                }
+            },
+            true,
+            {onDisagree: function() { speedtestConsentDeclined = true; }}
+        );
+    `);
+    assert.equal(view.dialogCount(), 1);
+    assert.match(view.dialog().title, /Required agreement/);
+    assert.equal(view.dialog().message.children.length >= 4, true);
+    view.dialog().buttons[0].action({close() {}});
+    assert.equal(view.run('speedtestConsentDeclined'), true);
+    assert.equal(
+        view.request('/api/speedtest/settings/toggle_provider/ookla/1'),
+        undefined
+    );
+
+    view.run(`
+        speedtestProviderChange(
+            {
+                id: 'ookla',
+                label: 'Speedtest.net (Ookla)',
+                enabled: false,
+                requiresConsent: true,
+                consented: false,
+                profile: {
+                    terms: 'https://www.speedtest.net/about/eula',
+                    privacy: 'https://www.speedtest.net/about/privacy'
+                }
+            },
+            true
+        );
+    `);
+    view.dialog().buttons[1].action({close() {}});
+    const request = view.request('/api/speedtest/settings/toggle_provider/ookla/1');
+    assert.ok(request);
+    assert.equal(request.data.acceptConsent, '1');
+});
+
+test('an already accepted provider enables without another disclosure', () => {
+    const view = openView();
+    view.run(`
+        speedtestProviderChange(
+            {
+                id: 'ndt7',
+                label: 'M-Lab NDT7',
+                enabled: false,
+                requiresConsent: true,
+                consented: true,
+                profile: {}
+            },
+            true
+        );
+    `);
+    assert.equal(view.dialogCount(), 0);
+    const request = view.request('/api/speedtest/settings/toggle_provider/ndt7/1');
+    assert.ok(request);
+    assert.equal(request.data.acceptConsent, undefined);
+});
+
+test('About lists every provider engine and explains whether it is usable', () => {
+    const view = openView();
+    view.run('speedtestAboutReload();');
+    view.respond('about', {
+        package: {
+            product_version: '1.0_56',
+            product_hash: 'abc123',
+            product_abi: '26.7',
+            product_arch: 'amd64'
+        },
+        runtime: {architecture: 'amd64'},
+        dependencies: [
+            {name: 'Python standard library', status: 'available'},
+            {
+                providerId: 'cloudflare',
+                name: 'Cloudflare',
+                version: 'OPNsense standard-library edge HTTP engine',
+                status: 'available',
+                enabled: true,
+                activeServers: 1,
+                role: 'Edge HTTP / edge-http',
+                requiresConsent: false,
+                consented: true
+            },
+            {
+                providerId: 'ookla',
+                name: 'Speedtest.net (Ookla)',
+                version: 'Speedtest by Ookla 1.2.0',
+                status: 'available',
+                enabled: true,
+                activeServers: 11,
+                role: 'Native CLI / official / optional package speedtest',
+                requiresConsent: true,
+                consented: true
+            },
+            {
+                providerId: 'iperf3',
+                name: 'iperf3',
+                version: 'iperf3 3.22',
+                status: 'available',
+                enabled: true,
+                activeServers: 0,
+                role: 'TCP / UDP / native-cli / optional package iperf3',
+                requiresConsent: false,
+                consented: true
+            }
+        ]
+    });
+    const rendered = view.run(`
+        $('#speedtest-about-dependencies').children.map(function(row) {
+            return {
+                provider: row.children[0].children[0].value,
+                use: row.children[2].children[0].children[1].value,
+                status: row.children[3].children[0].value
+            };
+        })
+    `);
+    assert.equal(rendered.length, 3);
+    assert.deepEqual(
+        Array.from(rendered, row => row.provider),
+        ['Cloudflare', 'Speedtest.net (Ookla)', 'iperf3']
+    );
+    assert.match(rendered[0].use, /active target/);
+    assert.match(rendered[1].use, /active target/);
+    assert.match(rendered[2].use, /configure an operator-managed target/);
+    assert.ok(Array.from(rendered).every(row => row.status === 'available'));
 });

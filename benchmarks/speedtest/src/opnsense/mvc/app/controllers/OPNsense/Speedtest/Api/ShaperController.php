@@ -29,6 +29,7 @@
 namespace OPNsense\Speedtest\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\Base\UserException;
 use OPNsense\Core\Backend;
 use OPNsense\Core\Config;
 use OPNsense\Cron\Cron;
@@ -41,6 +42,26 @@ class ShaperController extends ApiMutableModelControllerBase
 {
     protected static $internalModelClass = '\OPNsense\Speedtest\Speedtest';
     protected static $internalModelName = 'speedtest';
+
+    public function getAction()
+    {
+        $result = parent::getAction();
+        return [
+            'speedtest' => [
+                'shaper' => $result['speedtest']['shaper'] ?? [],
+            ],
+        ];
+    }
+
+    protected function setActionHook()
+    {
+        $posted = $this->request->getPost(static::$internalModelName);
+        if (!is_array($posted) || array_diff(array_keys($posted), ['shaper'])) {
+            throw new UserException(
+                gettext('The Traffic shaper privilege can only change traffic shaper settings.')
+            );
+        }
+    }
 
     /**
      * cron tasks owned by the shaper settings: command => [setting, description]

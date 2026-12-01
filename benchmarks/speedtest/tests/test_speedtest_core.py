@@ -340,11 +340,26 @@ class InterfaceRenderingTests(unittest.TestCase):
             / "src/opnsense/mvc/app/controllers/OPNsense/Speedtest/IndexController.php"
         ).read_text(encoding="utf-8")
         self.assertNotIn("installAction", index_controller)
+        self.assertIn("getFormGrid('allServer')", index_controller)
         settings_controller = (
             PLUGIN_ROOT
             / "src/opnsense/mvc/app/controllers/OPNsense/Speedtest/Api/SettingsController.php"
         ).read_text(encoding="utf-8")
         self.assertIn("array_key_exists('shaper', $posted)", settings_controller)
+        self.assertIn("$endpoint === '' && !empty($record['host'])", settings_controller)
+        public_server_form = (
+            PLUGIN_ROOT
+            / "src/opnsense/mvc/app/controllers/OPNsense/Speedtest/forms/publicServer.xml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<id>server.endpoint</id>", public_server_form)
+        self.assertIn("<grid_view>", public_server_form)
+        all_server_form = (
+            PLUGIN_ROOT
+            / "src/opnsense/mvc/app/controllers/OPNsense/Speedtest/forms/allServer.xml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<id>server.providerEnabled</id>", all_server_form)
+        self.assertIn("<id>server.source</id>", all_server_form)
+        self.assertIn("<formatter>rowtoggle</formatter>", all_server_form)
         shaper_script = (
             SCRIPT_ROOT / "shaper.php"
         ).read_text(encoding="utf-8")
@@ -362,8 +377,19 @@ class InterfaceRenderingTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("<ndt7>M-Lab NDT7</ndt7>", model)
         self.assertIn("<iperf3>iperf3</iperf3>", model)
+        self.assertIn(
+            '<iperf3Enabled type="BooleanField">\n            <default>1</default>',
+            model,
+        )
         self.assertIn("<ndt7Consent", model)
+        self.assertIn("<endpoint type=\"TextField\">", model)
         self.assertIn("<protocol", model)
+        migration = (
+            PLUGIN_ROOT
+            / "src/opnsense/mvc/app/models/OPNsense/Speedtest/Migrations/M1_2_4.php"
+        ).read_text(encoding="utf-8")
+        self.assertIn("class M1_2_4", migration)
+        self.assertIn("$server->endpoint->setValue($endpoint)", migration)
     def test_provider_dependency_actions_share_the_status_contract(self):
         view = (
             PLUGIN_ROOT
@@ -382,6 +408,66 @@ class InterfaceRenderingTests(unittest.TestCase):
         self.assertIn("providerDependency", service)
         self.assertIn("installRequired", service)
         self.assertIn("removeAllowed", service)
+
+    def test_provider_agreements_are_modal_and_server_enforced(self):
+        form_root = (
+            PLUGIN_ROOT
+            / "src/opnsense/mvc/app/controllers/OPNsense/Speedtest/forms"
+        )
+        ookla_form = (form_root / "providerOokla.xml").read_text(encoding="utf-8")
+        ndt7_form = (form_root / "providerNdt7.xml").read_text(encoding="utf-8")
+        self.assertNotIn("ooklaConsent", ookla_form)
+        self.assertNotIn("ndt7Consent", ndt7_form)
+
+        settings_controller = (
+            PLUGIN_ROOT
+            / "src/opnsense/mvc/app/controllers/OPNsense/Speedtest/Api/SettingsController.php"
+        ).read_text(encoding="utf-8")
+        self.assertIn("acceptConsent", settings_controller)
+        self.assertIn("consent->setValue('1')", settings_controller)
+        self.assertIn("toggleTargetAction", settings_controller)
+        self.assertIn("getPost('providerFilter')", settings_controller)
+
+        view = (
+            PLUGIN_ROOT
+            / "src/opnsense/mvc/app/views/OPNsense/Speedtest/index.volt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("speedtestProviderConsentDialog", view)
+        self.assertIn("I agree and continue", view)
+        self.assertIn("Disagree / back out", view)
+        self.assertIn("speedtestBindProviderFormToggles", view)
+        self.assertIn("speedtest-target-provider-filter", view)
+        self.assertIn("speedtest-target-source-filter", view)
+        self.assertIn("speedtest-target-provider-state-filter", view)
+        self.assertIn("speedtestRenderTargetProviderSummary", view)
+        self.assertIn("request.providerFilter", view)
+        self.assertIn("request.stateFilter", view)
+        self.assertEqual(view.count('<div class="opn-provider-info">'), 5)
+        self.assertEqual(view.count('<div class="opn-provider-config">'), 5)
+        self.assertIn(
+            "grid-template-columns: minmax(0, 1.25fr) minmax(24rem, 0.75fr)",
+            view,
+        )
+
+        shaper_controller = (
+            PLUGIN_ROOT
+            / "src/opnsense/mvc/app/controllers/OPNsense/Speedtest/Api/ShaperController.php"
+        ).read_text(encoding="utf-8")
+        self.assertIn("array_diff(array_keys($posted), ['shaper'])", shaper_controller)
+        self.assertIn("'shaper' => $result['speedtest']['shaper'] ?? []", shaper_controller)
+
+    def test_provider_dependency_actions_return_json_messages(self):
+        actions = (
+            PLUGIN_ROOT
+            / "src/opnsense/service/conf/actions.d/actions_speedtest.conf"
+        ).read_text(encoding="utf-8")
+        installer = (
+            SCRIPT_ROOT / "install_speedtest.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("install_speedtest.sh --json native", actions)
+        self.assertIn("install_speedtest.sh --json", actions)
+        self.assertIn("JSON_OUTPUT=0", installer)
+        self.assertIn('{"result": "ok", "message": sys.argv[1]}', installer)
 
 
 class ConfigTests(unittest.TestCase):
@@ -563,13 +649,13 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(PROVIDER_LABELS["ndt7"], "M-Lab NDT7")
         self.assertEqual(PROVIDER_LABELS["iperf3"], "iperf3")
 
-    def test_default_provider_settings_require_opt_in_for_new_adapters(self):
+    def test_default_provider_settings_require_opt_in_only_for_restricted_adapters(self):
         settings = Settings()
         self.assertEqual(settings.default_provider, "ookla")
         self.assertEqual(settings.selection_mode, "preferred")
         self.assertFalse(settings.providers["ookla"])
         self.assertFalse(settings.providers["ndt7"])
-        self.assertFalse(settings.providers["iperf3"])
+        self.assertTrue(settings.providers["iperf3"])
         self.assertFalse(settings.ndt7_consent)
         self.assertFalse(settings.ookla_consent)
 
@@ -1148,6 +1234,28 @@ class ProviderParsingTests(unittest.TestCase):
         second = Server(provider="iperf3", name="Two", host="two.example.test", port=5201)
         self.assertNotEqual(first.key, second.key)
         self.assertIn("one.example.test:5201", first.key)
+        self.assertEqual(first.endpoint, "one.example.test:5201")
+
+    def test_ookla_server_endpoint_is_preserved_for_api_and_result_display(self):
+        server = OoklaAdapter._server_from_json(
+            {
+                "id": 63762,
+                "name": "Metronet",
+                "location": "Zionsville, IN",
+                "country": "United States",
+                "host": "speedtest.example.test",
+                "port": 8080,
+            }
+        )
+        self.assertEqual(server.endpoint, "speedtest.example.test:8080")
+        payload = SpeedtestOrchestrator.server_to_ui(server)
+        self.assertEqual(payload["host"], "speedtest.example.test")
+        self.assertEqual(payload["port"], 8080)
+        self.assertEqual(payload["endpoint"], "speedtest.example.test:8080")
+        self.assertEqual(
+            SpeedtestOrchestrator.server_to_config(server)["endpoint"],
+            "speedtest.example.test:8080",
+        )
 
     def test_librespeed_preserves_native_backend_paths(self):
         server = LibreSpeedAdapter._server_from_payload(
@@ -1237,6 +1345,10 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(output["clientip"], "192.0.2.10")
         self.assertNotIn("internal_ip", output["client"])
         self.assertEqual(output["serverDetails"]["host"], "speed.example.test:8080")
+        self.assertEqual(
+            output["serverDetails"]["endpoint"],
+            "http://speed.example.test:8080/speedtest/upload.php",
+        )
         self.assertEqual(output["link"], "")
 
     def test_official_ookla_output_uses_bytes_per_second_and_normalizes_server(self):
@@ -1259,6 +1371,8 @@ class ProviderParsingTests(unittest.TestCase):
                 "name": "Example",
                 "location": "London",
                 "country": "GB",
+                "host": "speed.example.test",
+                "port": 8080,
             },
             "ping": {"latency": 12.5, "jitter": 1.25},
             "packetLoss": 1.5,
@@ -1280,6 +1394,7 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(output["clientip"], "192.0.2.10")
         self.assertEqual(output["client"]["isp"], "Example ISP")
         self.assertEqual(output["serverDetails"]["id"], 10)
+        self.assertEqual(output["serverDetails"]["endpoint"], "speed.example.test:8080")
         self.assertEqual(output["packetLoss"], 1.5)
         self.assertTrue(output["packetLossMeasured"])
 
@@ -2072,6 +2187,28 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(result["providers"], ["cloudflare"])
         self.assertTrue(any("no public servers" in warning for warning in result["warnings"]))
 
+    def test_disabled_provider_can_refresh_its_catalog_without_becoming_selectable(self):
+        server = Server(
+            provider="cloudflare",
+            name="Cloudflare edge",
+            server_id="edge",
+            base_url="https://speed.cloudflare.com",
+        )
+        adapter = FakeAdapter("cloudflare", {"edge": 10.0}, [], [server])
+        settings = Settings(
+            providers={"cloudflare": False},
+        )
+        result = SpeedtestOrchestrator(
+            settings,
+            {"cloudflare": adapter},
+        ).discover("all")
+        self.assertEqual(result["providers"], ["cloudflare"])
+        self.assertEqual(result["servers"][0]["baseUrl"], "https://speed.cloudflare.com")
+        self.assertEqual(
+            SpeedtestOrchestrator(settings, {"cloudflare": adapter}).list_servers("cloudflare"),
+            [],
+        )
+
     def test_version_response_keeps_legacy_ookla_contract(self):
         adapter = FakeAdapter("ookla", {}, [])
         result = SpeedtestOrchestrator(Settings(), {"ookla": adapter}).legacy_ookla_version()
@@ -2100,6 +2237,23 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(about["runtime"]["python"])
         self.assertTrue(about["runtime"]["openssl"])
         self.assertEqual(about["thirdPartyPythonDependencies"], [])
+        components = [
+            dependency
+            for dependency in about["dependencies"]
+            if dependency.get("providerId")
+        ]
+        self.assertEqual(
+            {component["providerId"] for component in components},
+            {"cloudflare", "librespeed", "ookla", "ndt7", "iperf3"},
+        )
+        iperf3 = next(
+            component
+            for component in components
+            if component["providerId"] == "iperf3"
+        )
+        self.assertTrue(iperf3["enabled"])
+        self.assertIn("activeServers", iperf3)
+        self.assertIn("configuredServers", iperf3)
 
     def test_orchestrator_records_live_progress_for_ui_polling(self):
         with tempfile.TemporaryDirectory() as directory:

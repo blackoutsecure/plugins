@@ -94,7 +94,7 @@ class Settings:
             "librespeed": True,
             "ookla": False,
             "ndt7": False,
-            "iperf3": False,
+            "iperf3": True,
         }
     )
     default_provider: str = DEFAULT_PROVIDER

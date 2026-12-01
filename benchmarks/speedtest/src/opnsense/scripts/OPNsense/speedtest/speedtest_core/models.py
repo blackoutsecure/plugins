@@ -43,6 +43,17 @@ class Server:
         return "|".join((self.provider, identifier))
 
     @property
+    def endpoint(self) -> str:
+        if self.base_url:
+            return self.base_url.rstrip("/")
+        host = self.host.strip()
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        if host and self.port:
+            return f"{host}:{self.port}"
+        return host
+
+    @property
     def selection_name(self) -> str:
         suffix = self.location.strip()
         return self.name if not suffix or suffix in self.name else f"{self.name}, {suffix}"
@@ -51,6 +62,7 @@ class Server:
         payload = asdict(self)
         payload["providerLabel"] = PROVIDER_LABELS.get(self.provider, self.provider)
         payload["selectionName"] = self.selection_name
+        payload["endpoint"] = self.endpoint
         return payload
 
 
@@ -77,6 +89,7 @@ class ProbeResult:
             "serverId": self.server.server_id,
             "serverUuid": self.server.uuid,
             "server": self.server.selection_name,
+            "serverEndpoint": self.server.endpoint,
             "latency": round(self.latency, 2) if self.succeeded else None,
             "jitter": round(self.jitter, 2) if self.succeeded else None,
             "sampleCount": len(self.samples),
@@ -117,6 +130,14 @@ class SpeedResult:
     jitter_method: str = ""
 
     def as_dict(self) -> Dict[str, Any]:
+        server_details = dict(self.server_metadata) if self.server_metadata else {
+            "id": self.server.server_id,
+            "name": self.server.selection_name,
+            "location": self.server.location,
+            "country": self.server.country,
+        }
+        if self.server.endpoint:
+            server_details.setdefault("endpoint", self.server.endpoint)
         return {
             "timestamp": self.timestamp,
             "provider": self.provider,
@@ -143,13 +164,7 @@ class SpeedResult:
             "link": self.link,
             "engine": self.engine,
             "warnings": self.warnings,
-            "serverDetails": self.server_metadata
-            or {
-                "id": self.server.server_id,
-                "name": self.server.selection_name,
-                "location": self.server.location,
-                "country": self.server.country,
-            },
+            "serverDetails": server_details,
             "network": self.network_metadata,
             "samples": self.samples,
         }

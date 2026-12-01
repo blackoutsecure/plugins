@@ -50,8 +50,11 @@
         </grid_view>
     </field>
     <field>
-        <id>server.baseUrl</id>
+        <id>server.endpoint</id>
         <label>Endpoint</label>
         <type>text</type>
+        <grid_view>
+            <width>24em</width>
+        </grid_view>
     </field>
 </form>

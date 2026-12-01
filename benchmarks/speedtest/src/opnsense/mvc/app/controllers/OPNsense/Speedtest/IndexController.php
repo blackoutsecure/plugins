@@ -45,6 +45,7 @@ class IndexController extends \OPNsense\Base\IndexController
         ];
         $this->view->serverForm = $this->getForm('dialogServer');
         $this->view->publicServerGrid = $this->getFormGrid('publicServer');
+        $this->view->allServerGrid = $this->getFormGrid('allServer');
         $this->view->serverGrid = $this->getFormGrid('dialogServer');
     }
 }

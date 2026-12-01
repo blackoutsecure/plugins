@@ -3,13 +3,7 @@
         <id>speedtest.ndt7Enabled</id>
         <label>Provider enabled</label>
         <type>checkbox</type>
-        <help>Use M-Lab Locate and the OPNsense TLS/WebSocket client. Limit use to four published tests per day.</help>
-    </field>
-    <field>
-        <id>speedtest.ndt7Consent</id>
-        <label>Publish results to M-Lab</label>
-        <type>checkbox</type>
-        <help>I understand that NDT7 publishes measurement data and the client IP under M-Lab's CC0 policy.</help>
+        <help>Enabling opens the required M-Lab data-publication acknowledgement. Limit use to four published tests per day.</help>
     </field>
     <field>
         <id>speedtest.ndt7LocateUrl</id>

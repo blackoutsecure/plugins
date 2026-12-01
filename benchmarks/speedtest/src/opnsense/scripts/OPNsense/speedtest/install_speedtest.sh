@@ -24,6 +24,30 @@
 set -eu
 
 MANAGED_PACKAGE_DIR=${OPNSENSE_SPEEDTEST_MANAGED_PACKAGES:-/var/db/speedtest/managed-packages}
+JSON_OUTPUT=0
+RESULT_MESSAGE=
+
+if [ "${1-}" = "--json" ]; then
+  JSON_OUTPUT=1
+  shift
+  exec 3>&1
+  exec 1>&2
+fi
+
+set_result_message() {
+  RESULT_MESSAGE=$1
+  if [ "${JSON_OUTPUT}" -eq 0 ]; then
+    printf '%s\n' "${RESULT_MESSAGE}"
+  fi
+}
+
+emit_result() {
+  if [ "${JSON_OUTPUT}" -eq 1 ]; then
+    python3 -c \
+      'import json, sys; print(json.dumps({"result": "ok", "message": sys.argv[1]}))' \
+      "${RESULT_MESSAGE}" >&3
+  fi
+}
 
 mark_managed_package() {
   mkdir -p "${MANAGED_PACKAGE_DIR}"
@@ -37,7 +61,7 @@ reverse_dependency_count() {
 remove_managed_package() {
   marker="${MANAGED_PACKAGE_DIR}/$1"
   if [ ! -f "${marker}" ]; then
-    echo "$1 was not installed by Speedtest; preserving the existing package."
+    set_result_message "$1 was not installed by Speedtest; preserving the existing package."
     return 0
   fi
   if ! dependent_count=$(reverse_dependency_count "$1"); then
@@ -52,7 +76,7 @@ remove_managed_package() {
       return 1
       ;;
     *)
-      printf '%s is still required by %s installed package(s); leaving it in place.\n' "$1" "${dependent_count}"
+      set_result_message "$1 is still required by ${dependent_count} installed package(s); leaving it in place."
       return 0
       ;;
   esac
@@ -71,7 +95,7 @@ install_native_client() {
       echo "The existing Speedtest.net client could not start and was left untouched. Repair that installation before retrying." >&2
       return 1
     fi
-    echo "A compatible Speedtest.net client is already installed; preserving it."
+    set_result_message "A compatible Speedtest.net client is already installed; preserving it."
     return 0
   fi
   if pkg info -e speedtest >/dev/null 2>&1; then
@@ -96,17 +120,17 @@ install_native_client() {
   fi
   pkg add "${OOKLA_URL}"
   mark_managed_package speedtest
-  echo "Installed the official Speedtest CLI as an optional package."
+  set_result_message "Installed the official Speedtest CLI as an optional package."
 }
 
 install_iperf3() {
   if pkg info -e iperf3 >/dev/null 2>&1; then
-    echo "iperf3 is already installed."
+    set_result_message "iperf3 is already installed."
     return 0
   fi
   pkg install -y iperf3
   mark_managed_package iperf3
-  echo "Installed iperf3 as an optional package."
+  set_result_message "Installed iperf3 as an optional package."
 }
 
 case "${1-}" in
@@ -125,7 +149,7 @@ case "${1-}" in
       fi
       # Some Ookla packages do not declare their libidn2 dependency.
       if [ -n "${speedtest_dependencies}" ] || command -v speedtest >/dev/null 2>&1; then
-        echo "Preserving libidn2 for the installed Speedtest.net client."
+        set_result_message "Preserving libidn2 for the installed Speedtest.net client."
       else
         remove_managed_package libidn2
       fi
@@ -139,3 +163,8 @@ case "${1-}" in
     exit 64
     ;;
 esac
+
+if [ -z "${RESULT_MESSAGE}" ]; then
+  RESULT_MESSAGE="Provider dependency updated."
+fi
+emit_result

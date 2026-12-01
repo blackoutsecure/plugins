@@ -3,6 +3,6 @@
         <id>speedtest.iperf3Enabled</id>
         <label>Provider enabled</label>
         <type>checkbox</type>
-        <help>Use operator-managed iperf3 targets. The iperf3 package is installed only on request; no public discovery is performed.</help>
+        <help>Enabled by default. Add an operator-managed iperf3 target before running a test; the client package is installed only on request and no public discovery is performed.</help>
     </field>
 </form>
