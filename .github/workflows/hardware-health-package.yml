@@ -29,7 +29,7 @@ jobs:
           PLUGIN_HASH: ${{ steps.provenance.outputs.hash }}
           PLUGIN_TREE: ${{ steps.provenance.outputs.tree }}
         with:
-          envs: PLUGIN_HASH,PLUGIN_TREE
+          envs: PLUGIN_HASH PLUGIN_TREE
           release: "15.1"
           mem: "8192"
           cpu: "4"
@@ -47,6 +47,8 @@ jobs:
             candidate="$(find work/pkg -maxdepth 1 -type f -name 'os-hardware-health-*.pkg' -print -quit)"
             test -n "$candidate"
             python3 tests/test_package.py "$candidate"
+            pkg query -F "$candidate" '%At %Av' | grep -Fx "product_hash $PLUGIN_HASH"
+            pkg query -F "$candidate" '%At %Av' | grep -Fx "product_tree $PLUGIN_TREE"
             pkg info -F "$candidate"
             mkdir -p "$workspace/dist"
             cp "$candidate" "$workspace/dist/"
