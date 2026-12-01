@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+case "${PKG_ROOTDIR:-}" in
+    ""|/) ;;
+    *)
+        exit 0
+        ;;
+esac
+
+if ! /usr/local/bin/php -r 'require "/usr/local/opnsense/mvc/script/load_phalcon.php"; (new \OPNsense\Core\ACL())->invalidateCache(); (new \OPNsense\Base\Menu\MenuSystem())->invalidateCache();'; then
+    printf '%s\n' "Hardware Health: could not invalidate native ACL/menu caches after removal; reload native caches before using the updated routes." >&2
+    exit 1
+fi
+
+# pkg removes package-owned files and the single cron entry. Administrator
+# configuration, private diagnostic history, native logs, and RRD data remain
+# under OPNsense ownership and are not deleted.
+exit 0

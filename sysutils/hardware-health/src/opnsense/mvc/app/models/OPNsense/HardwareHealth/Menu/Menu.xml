@@ -1,0 +1,5 @@
+<menu>
+    <Reporting>
+        <HardwareHealth VisibleName="Hardware" url="/ui/hardwarehealth" cssClass="fa fa-microchip fa-fw"/>
+    </Reporting>
+</menu>

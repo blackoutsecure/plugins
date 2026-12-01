@@ -1,0 +1,21 @@
+<metadata>
+  <hardwarehealth>
+    <filename>HardwareHealth.js</filename>
+    <link>/ui/hardwarehealth</link>
+    <endpoints>
+      <endpoint>/api/hardwarehealth/status/dashboard</endpoint>
+    </endpoints>
+    <translations>
+      <title>Hardware Vitals</title>
+      <help>Cached NVMe temperatures, critical warnings and physical interface faults. Requires sampling and dashboard sharing in Hardware settings.</help>
+      <disabled>Metrics sharing, the dashboard feed, or the sampler is disabled.</disabled>
+      <stale>The latest sample is stale.</stale>
+      <not_exposed>No supplemental metrics are available.</not_exposed>
+      <collector_failed>Could not read the latest hardware sample.</collector_failed>
+      <status>Hardware status</status>
+      <warning>Drives with critical warnings</warning>
+      <hottest>Hottest NVMe reading</hottest>
+      <links>Physical links up</links>
+    </translations>
+  </hardwarehealth>
+</metadata>

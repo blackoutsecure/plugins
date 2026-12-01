@@ -1,0 +1,60 @@
+<model>
+  <mount>//OPNsense/hardwarehealth</mount>
+  <description>Hardware Health settings</description>
+  <items>
+    <general>
+      <temperature_display_unit type="OptionField">
+        <Default>celsius</Default>
+        <Required>Y</Required>
+        <OptionValues>
+          <celsius>°C</celsius>
+          <fahrenheit>°F</fahrenheit>
+        </OptionValues>
+      </temperature_display_unit>
+      <device_profile type="OptionField">
+        <Default>auto</Default>
+        <Required>Y</Required>
+        <OptionValues>
+          <auto>Auto-detect</auto>
+          <cwwk_adln_sfp_n100>CWWK CW-S1/S2/S6/S8 N100: 2 x I226-V + 2 x SFP+</cwwk_adln_sfp_n100>
+          <cwwk_nseries_6port>CWWK N-series 4 x I226-V + 2 x SFP+ active-cooling chassis (board unverified)</cwwk_nseries_6port>
+        </OptionValues>
+      </device_profile>
+      <enabled type="BooleanField"><default>1</default><Required>Y</Required></enabled>
+      <interval type="IntegerField"><default>60</default><MinimumValue>15</MinimumValue><MaximumValue>3600</MaximumValue><Required>Y</Required></interval>
+      <retention type="IntegerField"><default>7</default><MinimumValue>1</MinimumValue><MaximumValue>365</MaximumValue><Required>Y</Required></retention>
+      <interfaces type="CSVListField"><Mask>/^(ix|igc|igb|em|ixl|ice|re|bge|ena|vtnet|vmx|xn|hn)[0-9]{1,10}$/D</Mask><MaskPerItem>Y</MaskPerItem></interfaces>
+      <cpu_warn type="IntegerField"><default>80</default><MinimumValue>0</MinimumValue><MaximumValue>150</MaximumValue><Required>Y</Required></cpu_warn>
+      <cpu_critical type="IntegerField"><default>95</default><MinimumValue>0</MinimumValue><MaximumValue>150</MaximumValue><Required>Y</Required></cpu_critical>
+      <nvme_warn type="IntegerField"><default>70</default><MinimumValue>0</MinimumValue><MaximumValue>150</MaximumValue><Required>Y</Required></nvme_warn>
+      <nvme_critical type="IntegerField"><default>85</default><MinimumValue>0</MinimumValue><MaximumValue>150</MaximumValue><Required>Y</Required></nvme_critical>
+      <flap_warn type="IntegerField"><default>3</default><MinimumValue>1</MinimumValue><MaximumValue>10000</MaximumValue><Required>Y</Required></flap_warn>
+      <flap_critical type="IntegerField"><default>6</default><MinimumValue>1</MinimumValue><MaximumValue>10000</MaximumValue><Required>Y</Required></flap_critical>
+      <smartctl type="BooleanField"><default>0</default><Required>Y</Required></smartctl>
+      <smart_ata type="BooleanField"><default>0</default><Required>Y</Required></smart_ata>
+      <dmidecode type="BooleanField"><default>0</default><Required>Y</Required></dmidecode>
+      <fan_rpm type="BooleanField"><default>1</default><Required>Y</Required></fan_rpm>
+      <logs type="BooleanField"><default>1</default><Required>Y</Required></logs>
+      <syslog_nvme type="BooleanField"><default>1</default><Required>Y</Required></syslog_nvme>
+      <max_csv type="IntegerField"><default>5000</default><MinimumValue>1</MinimumValue><MaximumValue>100000</MaximumValue><Required>Y</Required></max_csv>
+      <max_json type="IntegerField"><default>10000</default><MinimumValue>1</MinimumValue><MaximumValue>100000</MaximumValue><Required>Y</Required></max_json>
+      <share_metrics type="BooleanField"><default>1</default><Required>Y</Required></share_metrics>
+      <dashboard_feed type="BooleanField"><default>1</default><Required>Y</Required></dashboard_feed>
+      <local_feed type="BooleanField"><default>0</default><Required>Y</Required></local_feed>
+      <rrd_feed type="BooleanField"><default>1</default><Required>Y</Required></rrd_feed>
+      <firmware_online type="BooleanField"><default>0</default><Required>Y</Required></firmware_online>
+      <firmware_catalog type="OptionField">
+        <Default>auto</Default>
+        <Required>Y</Required>
+        <OptionValues>
+          <auto>Auto-detect (recommended)</auto>
+          <protectli>Protectli AMI</protectli>
+          <dec4200>Deciso DEC4200</dec4200>
+          <dec800>Deciso DEC800 / DEC3800 / DEC4000</dec800>
+          <dec700>Deciso DEC700 / DEC2700</dec700>
+          <dec600>Deciso DEC600 / DEC2600 2.5GbE (A8 v2 only)</dec600>
+        </OptionValues>
+      </firmware_catalog>
+    </general>
+  </items>
+</model>

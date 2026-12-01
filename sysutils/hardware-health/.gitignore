@@ -1,0 +1,37 @@
+# Build and package output
+/target/
+/work/
+*.pkg
+*.txz
+
+# Private appliance copies and diagnostics
+/artifacts/
+config.xml
+config.xml.*
+config-*.xml
+config-*.xml.*
+hardware-health.conf
+hardware-health.conf.*
+!/src/opnsense/service/templates/OPNsense/HardwareHealth/hardware-health.conf
+*.sqlite
+*.sqlite-*
+sampler.lock
+*.log
+*.log.*
+hardware-health*.json
+hardware-health*.csv
+
+# Local environment and key material
+.env
+.env.*
+!.env.example
+.ssh/
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Local caches
+.DS_Store
+__pycache__/
+.venv/
