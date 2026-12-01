@@ -18,9 +18,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Record source provenance
+        id: provenance
+        run: |
+          echo "hash=$(git rev-parse --short=9 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Build and test FreeBSD 15 package
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1
+        env:
+          PLUGIN_HASH: ${{ steps.provenance.outputs.hash }}
+          PLUGIN_TREE: ${{ steps.provenance.outputs.tree }}
         with:
+          envs: PLUGIN_HASH,PLUGIN_TREE
           release: "15.1"
           mem: "8192"
           cpu: "4"
@@ -33,7 +42,8 @@ jobs:
             cd "$workspace/sysutils/hardware-health"
             rustc --version
             cargo build --workspace --locked --release
-            bmake PLUGIN_DEVEL= package
+            bmake PLUGIN_DEVEL= PLUGIN_HASH="$PLUGIN_HASH" \
+              PLUGIN_TREE="$PLUGIN_TREE" package
             candidate="$(find work/pkg -maxdepth 1 -type f -name 'os-hardware-health-*.pkg' -print -quit)"
             test -n "$candidate"
             python3 tests/test_package.py "$candidate"
