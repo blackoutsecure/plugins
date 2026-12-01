@@ -1,12 +1,19 @@
-function initHwInventory(hardwareStates, capabilityStates) {
+function initHwInventory(hardwareStates, capabilityStates, hardwareStatus) {
     'use strict';
     const finite = Number.isFinite;
     const number = value => finite(value) ? value.toLocaleString() : null;
     const temperature = (value, display) => finite(value) ? display.format(value) : null;
     const percent = value => finite(value) && value >= 0 && value <= 100;
-    const stateLabel = state => hardwareStates[state] || 'Unknown';
-    const badge = (state, label = stateLabel(state)) => $('<span class="hw-inventory-state"></span>')
-        .attr('data-state', state).text(label);
+    const stateLabel = state => Object.hasOwn(hardwareStates, state) ? hardwareStates[state] : 'Unknown';
+    const badge = (state, label = stateLabel(state), showLabel = false) => {
+        const target = $('<span class="hw-inventory-state"></span>');
+        const icon = hardwareStatus(state, label).appendTo(target);
+        if (showLabel) {
+            icon.attr('aria-hidden', 'true');
+            $('<span></span>').text(label).appendTo(target);
+        }
+        return target;
+    };
     const detail = value => $('<span class="hw-inventory-subtle"></span>').text(value);
     const textOrNode = (target, value) => {
         if (typeof value === 'string') target.text(value);
@@ -64,7 +71,8 @@ function initHwInventory(hardwareStates, capabilityStates) {
             'Reported Tjmax': limits.length ? display.format(Math.min(...limits)) : null,
             'Minimum thermal headroom': headroom.length ?
                 (display.fromCelsius(Math.min(...headroom)) - display.fromCelsius(0)).toFixed(1) + ' ' + display.symbol : null,
-            'ECC status': stateLabel(data.summary?.memory?.status)
+            'ECC status': badge(data.summary?.memory?.status, stateLabel(data.summary?.memory?.status),
+                data.summary?.memory?.status !== 'ok')
         });
         const identifiers = {
             Architecture: info.architecture, 'Operating system': info.operating_system, 'Boot method': info.boot_method,
@@ -117,7 +125,7 @@ function initHwInventory(hardwareStates, capabilityStates) {
             const heading = $('<div class="hw-inventory-unit-heading"></div>').appendTo(item);
             const identity = $('<h4></h4>').text(name).appendTo(heading);
             detail(kind).appendTo(identity);
-            badge(state, reading).appendTo(heading);
+            badge(state, reading, state !== 'ok').appendTo(heading);
             facts($('<dl class="hw-inventory-facts"></dl>').appendTo(item), measurements);
         }
         nvme.forEach(disk => {
@@ -172,10 +180,14 @@ function initHwInventory(hardwareStates, capabilityStates) {
             $('<svg class="hw-inventory-icon" aria-hidden="true"><use href="#hw-symbol-port"/></svg>').appendTo(port);
             const id = $('<span></span>').text(name).appendTo(port);
             if (assigned) detail(route.assignment.toUpperCase()).appendTo(id);
-            const link = $('<div></div>');
-            $('<span></span>').text(carrier === 'active' ? 'Up' : carrier === 'no carrier' ? 'No carrier' :
-                carrier && carrier !== 'unknown' ? carrier : 'Not reported').appendTo(link);
-            if (fault) badge('warning', '+' + number(fault[1]) + ' ' + counterLabels[fault[0]]).appendTo(link);
+            const monitored = assigned || current || tiered || selected.has(name);
+            const carrierState = carrier === 'active' ? 'ok' : carrier === 'no carrier' ?
+                (monitored ? 'warning' : 'neutral') : 'unknown';
+            const carrierLabel = carrier === 'active' ? 'Carrier up' : carrier === 'no carrier' ? 'No carrier' :
+                carrier && carrier !== 'unknown' ? carrier : 'Not reported';
+            const link = $('<div class="hw-link-status"></div>');
+            badge(carrierState, carrierLabel, carrier !== 'active').appendTo(link);
+            if (fault) badge('warning', '+' + number(fault[1]) + ' ' + counterLabels[fault[0]], true).appendTo(link);
             const context = $('<div></div>');
             $('<span></span>').text(role).appendTo(context);
             (route?.gateways || []).forEach(gateway => {
@@ -207,15 +219,23 @@ function initHwInventory(hardwareStates, capabilityStates) {
 
     function renderDiagnostics(records, capabilities) {
         const failed = code => ['collector_failed', 'command_not_installed', 'permission_denied', 'unavailable'].includes(code);
+        const availabilityStates = {
+            present: 'ok', supported: 'ok', degraded: 'warning', collector_failed: 'critical',
+            command_not_installed: 'warning', permission_denied: 'warning', unavailable: 'warning',
+            dependency_missing: 'neutral', disabled: 'neutral', not_exposed: 'neutral', unsupported: 'neutral'
+        };
+        const availability = code => Object.hasOwn(availabilityStates, code) ? availabilityStates[code] : 'unknown';
         const failures = records.filter(record => failed(record.code)).length;
         $('#hw-inventory-source-count').text(failures ? '(' + failures + ' need attention)' : '');
         table('#hw-sources', 'Data-source health', ['Source', 'Status', 'Detail'],
             [...records].sort((a, b) => Number(failed(b.code)) - Number(failed(a.code)) || a.name.localeCompare(b.name))
-                .map(item => [item.name, badge(failed(item.code) ? 'warning' : 'unknown', item.status), item.detail || '—']),
+                .map(item => [item.name, badge(availability(item.code), item.status, availability(item.code) !== 'ok'), item.detail || '—']),
             'No source status was reported.');
         table('#hw-capabilities', 'Provider capabilities', ['Provider', 'Availability', 'Detail'],
             capabilities.map(item => [
-                item.provider, capabilityStates[item.capability] || 'Unknown',
+                item.provider, badge(availability(item.capability),
+                    Object.hasOwn(capabilityStates, item.capability) ? capabilityStates[item.capability] : 'Unknown',
+                    availability(item.capability) !== 'ok'),
                 [item.reason, item.age_seconds == null ? '' : item.age_seconds + ' s old',
                     item.duration_ms == null ? '' : item.duration_ms + ' ms'].filter(Boolean).join(' · ') || '—'
             ]), 'No provider capabilities were reported.');

@@ -7,7 +7,7 @@ function syncHwFindingsOverflow(list) {
     else list.removeAttribute('tabindex');
 }
 
-function renderHwOverview(data, end, temperature, unavailable) {
+function renderHwOverview(data, end, temperature, unavailable, hardwareStatus) {
     'use strict';
     const r = data.resources || {}, s = data.summary || {};
     const start = end - 30 * 60 * 1000;
@@ -26,12 +26,8 @@ function renderHwOverview(data, end, temperature, unavailable) {
     const healthRank = {unknown: 0, ok: 1, attention: 2, warning: 3, critical: 4};
     const highestHealth = states => states.reduce((highest, state) =>
         (healthRank[state] ?? 0) > (healthRank[highest] ?? 0) ? state : highest, 'unknown');
-    const stateLabel = state => state === 'ok' ? 'Normal' :
-        ['attention', 'warning'].includes(state) ? 'Warning' :
-        state === 'critical' ? 'Critical' : 'Unknown';
-    const stateClass = state => state === 'ok' ? 'label-success' :
-        ['attention', 'warning'].includes(state) ? 'label-warning' :
-        state === 'critical' ? 'label-danger' : 'label-default';
+    const stateLabels = {ok: 'Normal', attention: 'Attention', warning: 'Warning', critical: 'Critical'};
+    const stateLabel = state => Object.hasOwn(stateLabels, state) ? stateLabels[state] : 'Unknown';
 
     const routes = (data.routing?.interfaces || []).filter(row => typeof row?.interface === 'string');
     const routeByInterface = new Map(routes.map(row => [row.interface, row]));
@@ -85,8 +81,7 @@ function renderHwOverview(data, end, temperature, unavailable) {
         network: networkState
     };
     Object.entries(categoryStates).forEach(([category, state]) => {
-        $('#hw-category-' + category).removeClass('label-success label-warning label-danger label-default')
-            .addClass(stateClass(state)).text(stateLabel(state));
+        $('#hw-category-' + category).empty().append(hardwareStatus(state, stateLabel(state)));
     });
 
     const unchangedReadings = (measure, current) => {
@@ -129,10 +124,8 @@ function renderHwOverview(data, end, temperature, unavailable) {
         const line = $('<div class="hw-overview-line"></div>').appendTo(item);
         const label = $('<span></span>').text(title).appendTo(line);
         if (isAlert(state)) {
-            const critical = state === 'critical';
-            const flag = $('<span class="hw-overview-flag"></span>').addClass(critical ? 'text-danger' : 'text-warning').appendTo(label);
-            $('<i aria-hidden="true" class="fa"></i>').addClass(critical ? 'fa-exclamation-circle' : 'fa-flag').appendTo(flag);
-            $('<span></span>').text(critical ? ' Critical' : state === 'attention' ? ' Attention' : ' Warning').appendTo(flag);
+            const flag = $('<span class="hw-overview-flag"></span>').appendTo(label);
+            hardwareStatus(state, stateLabel(state)).appendTo(flag);
         }
         $('<strong class="hw-overview-reading"></strong>').text(value).appendTo(line);
         if (caption) $('<p class="hw-overview-caption"></p>').text(caption).appendTo(item);
@@ -180,10 +173,15 @@ function renderHwOverview(data, end, temperature, unavailable) {
     const health = highestHealth([s.status, s.memory?.status, ...Object.values(categoryStates)]);
     const level = health === 'critical' ? 'danger' : failed || isAlert(health) ? 'warning' : 'info';
     $('#hw-overview-status').removeClass('alert-info alert-warning alert-danger').addClass('alert-' + level);
-    $('#hw-overview-state').text(health === 'critical' ? 'Critical hardware findings' :
+    const headline = health === 'critical' ? 'Critical hardware findings' :
         isAlert(health) ? 'Hardware needs attention' :
         failed ? 'Some hardware readings are unavailable' :
-        health === 'ok' ? 'No warnings in available readings' : 'Some hardware status is unknown');
+        health === 'ok' ? 'No warnings in available readings' : 'Some hardware status is unknown';
+    $('#hw-overview-state').text(headline);
+    $('#hw-overview-indicator').empty().append(
+        hardwareStatus(health === 'critical' ? 'critical' : failed ? 'warning' : health, headline)
+            .attr('aria-hidden', 'true')
+    );
     let diagnosis = '';
     if (isAlert(health)) {
         if (s.memory?.status === health) diagnosis = 'Memory error events were logged. Review the ECC status and recent events.';

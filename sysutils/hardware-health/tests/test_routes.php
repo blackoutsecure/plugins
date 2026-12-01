@@ -74,6 +74,7 @@ namespace {
         public $generalForm;
         public $hardwareScripts;
         public $hardwareTemperatureScript;
+        public $hardwareStatusScript;
         public $picked;
 
         public function pick($path) { $this->picked = $path; }
@@ -86,7 +87,7 @@ namespace {
     check((string)$view->generalForm->field[1]->id === 'hardwarehealth.general.temperature_display_unit',
         'Native form lookup uses the canonical model identifier.');
     $scriptPaths = __DIR__ . '/../src/opnsense/www/js/';
-    foreach (array_merge($view->hardwareScripts, [$view->hardwareTemperatureScript]) as $url) {
+    foreach (array_merge($view->hardwareScripts, [$view->hardwareTemperatureScript, $view->hardwareStatusScript]) as $url) {
         $path = parse_url($url, PHP_URL_PATH);
         $revision = substr(hash_file('sha256', $scriptPaths . basename($path)), 0, 16);
         check($url === $path . '?v=' . $revision,

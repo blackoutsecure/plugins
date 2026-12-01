@@ -1,4 +1,5 @@
 import { temperatureDisplay } from '/ui/js/hardware-health-temperature.js';
+import { hardwareStatus } from '/ui/js/hardware-health-status.js';
 
 export default class HardwareHealth extends BaseWidget {
     constructor(config) {
@@ -23,28 +24,39 @@ export default class HardwareHealth extends BaseWidget {
     async onWidgetTick() {
         const data = await this.ajaxCall('/api/hardwarehealth/status/dashboard');
         this.content.empty();
+        const showMessage = (state, message) => {
+            const row = $('<p></p>').appendTo(this.content);
+            hardwareStatus(state, message).attr('aria-hidden', 'true').appendTo(row);
+            $('<span></span>').text(message).appendTo(row);
+        };
         if (!data) {
-            $('<p></p>').text(this.translations.collector_failed).appendTo(this.content);
+            showMessage('critical', this.translations.collector_failed);
             return;
         }
         if (data.status !== 'present') {
             const state = ['disabled', 'stale', 'not_exposed'].includes(data.status) ? data.status : 'collector_failed';
-            $('<p></p>').text(this.translations[state]).appendTo(this.content);
+            showMessage(state === 'collector_failed' ? 'critical' : state === 'stale' ? 'warning' : 'neutral',
+                this.translations[state]);
             return;
         }
 
         const table = $('<table class="table table-condensed table-striped"></table>').appendTo(this.content);
         const body = $('<tbody></tbody>').appendTo(table);
         const temperature = temperatureDisplay(data.temperature_display_unit);
-        const add = (name, value) => {
+        const add = (name, value, state) => {
             const row = $('<tr></tr>').appendTo(body);
             $('<th scope="row"></th>').text(name).appendTo(row);
-            $('<td></td>').text(value).appendTo(row);
+            const cell = $('<td></td>').appendTo(row);
+            if (state) hardwareStatus(state, name + ': ' + value).attr('aria-hidden', 'true').appendTo(cell);
+            $('<span></span>').text(value).appendTo(cell);
         };
         const disks = data.nvme ?? [];
         const warnings = disks.filter(disk => Number.isInteger(disk.critical_warning) && disk.critical_warning > 0);
         if (warnings.length) {
-            add(this.translations.warning, String(warnings.length));
+            add(this.translations.warning, String(warnings.length), 'critical');
+        } else if (disks.length) {
+            const known = disks.every(disk => disk.critical_warning === 0);
+            add(this.translations.warning, known ? '0' : '—', known ? 'ok' : 'unknown');
         }
         const hottest = disks.reduce((top, disk) => {
             const readings = [disk.temperature_c, ...Object.values(disk.sensors_c ?? {})].filter(Number.isFinite);
@@ -59,8 +71,8 @@ export default class HardwareHealth extends BaseWidget {
         if (links.length) {
             add(this.translations.links, `${links.filter(port => port.link_up).length} / ${links.length}`);
         }
-        if (!warnings.length && !hottest && !links.length) {
-            add(this.translations.status, this.translations.not_exposed);
+        if (!disks.length && !hottest && !links.length) {
+            add(this.translations.status, this.translations.not_exposed, 'neutral');
         }
         if (data.sampled_at) {
             $('<p class="small"></p>').text(new Date(data.sampled_at).toLocaleString()).appendTo(this.content);

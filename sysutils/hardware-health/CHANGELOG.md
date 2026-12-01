@@ -38,6 +38,8 @@
   tables that expand only when needed.
 - Refined the Latest findings panel so its keyboard-accessible scrollbar
   appears only when findings overflow.
+- Simplified hardware and source status indicators to accessible checks and
+  warning or critical X marks, while keeping unknown and disabled data distinct.
 - Converted CPU and NVMe threshold inputs and labels with the temperature
   unit selector while retaining whole Celsius values in saved settings.
 - Added a Settings About section with installed versions, dependency status,

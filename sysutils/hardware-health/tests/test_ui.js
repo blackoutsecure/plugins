@@ -103,12 +103,16 @@ assert(dependencySection.includes('SQLite is the only required package') &&
     'package actions stay on native, separately authorized pages');
 const script = html.match(/<script type="module">([\s\S]*)<\/script>/)[1];
 assert(html.includes('{% for script in hardwareScripts %}') &&
-    script.includes("from '{{ hardwareTemperatureScript }}'"),
-    'report scripts and the temperature module use the controller-provided cache keys');
+    script.includes("from '{{ hardwareTemperatureScript }}'") &&
+    script.includes("from '{{ hardwareStatusScript }}'"),
+    'report scripts and shared modules use the controller-provided cache keys');
 const temperatureScript = fs.readFileSync('src/opnsense/www/js/hardware-health-temperature.js', 'utf8')
     .replace('export function', 'function');
-const withTemperature = source => temperatureScript + '\n' +
-    source.replace(/^import \{ temperatureDisplay \} from '[^']+';/m, '');
+const statusScript = fs.readFileSync('src/opnsense/www/js/hardware-health-status.js', 'utf8')
+    .replace('export function', 'function');
+const withClientModules = source => temperatureScript + '\n' + statusScript + '\n' +
+    source.replace(/^import \{ temperatureDisplay \} from '[^']+';/m, '')
+        .replace(/^import \{ hardwareStatus \} from '[^']+';/m, '');
 const timelineScript = fs.readFileSync('src/opnsense/www/js/hardware-health-timeline.js', 'utf8');
 const overviewScript = fs.readFileSync('src/opnsense/www/js/hardware-health-overview.js', 'utf8');
 const inventoryScript = fs.readFileSync('src/opnsense/www/js/hardware-health-inventory.js', 'utf8');
@@ -275,6 +279,24 @@ function $(arg) {
     if (typeof arg === 'function') { arg(); return; }
     return typeof arg === 'string' && /^#[\w-]+$/.test(arg) ? (roots[arg] ||= element(arg)) : element(arg);
 }
+for (const [state, label, icon, color] of [
+    ['ok', 'Carrier up', 'fa-check', 'text-success'],
+    ['attention', 'Attention', 'fa-times', 'text-warning'],
+    ['warning', 'Warning', 'fa-times', 'text-warning'],
+    ['critical', 'Critical', 'fa-times-circle', 'text-danger'],
+    ['neutral', 'Disabled', 'fa-minus', 'text-muted'],
+    ['unknown', 'Unknown', 'fa-question-circle', 'text-muted'],
+    ['unexpected', 'Unavailable', 'fa-question-circle', 'text-muted'],
+    ['__proto__', 'Unavailable', 'fa-question-circle', 'text-muted']
+]) {
+    const indicator = vm.runInNewContext(statusScript + '\nhardwareStatus(state, label);', {$, state, label});
+    assert.strictEqual(indicator.attributes.role, 'img');
+    assert.strictEqual(indicator.attributes['aria-label'], label);
+    assert.strictEqual(indicator.attributes.title, label);
+    assert.strictEqual(indicator.children[0].attributes['aria-hidden'], 'true');
+    assert(indicator.children[0].classes.has(icon) && indicator.children[0].classes.has(color),
+        `${state} has the correct accessible indicator`);
+}
 $.getJSON = url => {
     getRequests.push(url);
     return {done(callback) {
@@ -356,11 +378,14 @@ const context = {$, document, window, navigator: {clipboard: {writeText(value) {
     setTimeout() {}, initHwSettings(save, callback) { saveSettings = save; reportDependencies = callback; },
     saveFormToEndpoint(url, form, callback) { callback(); }, ajaxCall(url, data, callback) { callback({status: 'ok'}); }};
 function runUi() {
-    vm.runInNewContext([timelineScript, overviewScript, inventoryScript, firmwareEvidenceScript, withTemperature(script)]
+    vm.runInNewContext([timelineScript, overviewScript, inventoryScript, firmwareEvidenceScript, withClientModules(script)]
         .join('\n'), {...context});
 }
 const leaves = element => [element.label, ...element.children.flatMap(leaves)];
+const descendants = element => [element, ...element.children.flatMap(descendants)];
 const sectionText = selector => leaves(roots[selector]);
+const statusIndicator = (selector, label) => descendants(roots[selector])
+    .find(node => node.attributes?.['aria-label'] === label);
 const inventoryTables = () => roots['#hw-hardware-tables'].children;
 const inventoryTable = name => inventoryTables().find(table => table.children[0].label === name);
 const platformValue = (name, value) => roots['#hw-platform'].children.some(row =>
@@ -369,7 +394,8 @@ const quickRow = (group, title) => quickGroups['#hw-quick-' + group]
     .find(row => row.children[0].children[0].label === title);
 const quickValue = (group, title) => quickRow(group, title).children[0].children[1].label;
 const quickNote = (group, title) => quickRow(group, title).children.find(part => part.selector.includes('hw-overview-caption'))?.label;
-const quickFlag = (group, title) => quickRow(group, title).children[0].children[0].children[0]?.children[1].label.trim();
+const quickFlag = (group, title) => quickRow(group, title).children[0].children[0].children[0]
+    ?.children[0].attributes['aria-label'];
 runUi();
 uiFindings.visible = true;
 uiFindings.scrollHeight = 400;
@@ -862,10 +888,10 @@ assert.strictEqual(quickValue('compute', 'Hottest CPU core'), '58.0 °C');
 assert.strictEqual(quickValue('cooling', 'ACPI temperature'), '51.0 °C');
 assert.strictEqual(quickNote('cooling', 'ACPI temperature'), 'Zone 0 · firmware-reported',
     'ACPI temperature is identified as a firmware-defined source');
-assert.strictEqual(texts['#hw-category-compute'], 'Warning');
-assert.strictEqual(texts['#hw-category-thermal'], 'Normal');
-assert.strictEqual(texts['#hw-category-storage'], 'Critical');
-assert.strictEqual(texts['#hw-category-network'], 'Warning');
+assert.strictEqual(statusIndicator('#hw-category-compute', 'Warning')?.attributes['data-state'], 'warning');
+assert.strictEqual(statusIndicator('#hw-category-thermal', 'Normal')?.attributes['data-state'], 'ok');
+assert.strictEqual(statusIndicator('#hw-category-storage', 'Critical')?.attributes['data-state'], 'critical');
+assert.strictEqual(statusIndicator('#hw-category-network', 'Warning')?.attributes['data-state'], 'warning');
 assert(texts['#hw-overview-diagnosis'].startsWith('A drive or storage pool needs attention'),
     'the overview prioritizes critical storage evidence over a network warning');
 assert(!quickRow('storage', 'Disk space used'));
@@ -879,9 +905,51 @@ assert(sectionText('#hw-routing-context').includes('Not reported'), 'a route wit
 const storage = sectionText('#hw-storage-summary');
 assert(['nvme0', 'Critical', 'Available spare', '8%', 'Device threshold: 10%', '108%', '0']
     .every(value => storage.includes(value)), 'a below-threshold spare value is critical and not clamped into a wear gauge');
+assert.strictEqual(statusIndicator('#hw-routing-context', 'Not reported')?.attributes['data-state'], 'unknown',
+    'missing carrier evidence is never rendered as healthy');
 const gaugeWidth = Object.entries(attrs).find(([key]) =>
     key.startsWith('<svg class="hw-inventory-spare"') && key.endsWith('.hw-spare-value:width'));
 assert.strictEqual(gaugeWidth?.[1], 8);
+const originalNvme = sample.nvme, originalPools = sample.pools;
+sample.nvme = [
+    {device: '/dev/nvme0', critical_warning: 0},
+    {device: '/dev/nvme1', critical_warning: null}
+];
+sample.pools = [
+    {name: 'online', state: 'ONLINE', health: 'ok'},
+    {name: 'degraded', state: 'DEGRADED', health: 'warning'},
+    {name: 'faulted', state: 'FAULTED', health: 'critical'},
+    {name: 'unverified', state: 'UNVERIFIED', health: 'unknown'}
+];
+saveSettings();
+assert.strictEqual(statusIndicator('#hw-storage-summary', 'No device warning')?.attributes['data-state'], 'ok');
+assert.strictEqual(statusIndicator('#hw-storage-summary', 'ONLINE')?.attributes['data-state'], 'ok');
+assert.strictEqual(statusIndicator('#hw-storage-summary', 'DEGRADED')?.attributes['data-state'], 'warning');
+assert.strictEqual(statusIndicator('#hw-storage-summary', 'FAULTED')?.attributes['data-state'], 'critical');
+assert.strictEqual(statusIndicator('#hw-storage-summary', 'Unknown')?.attributes['data-state'], 'unknown',
+    'missing disk warning data is not displayed as healthy');
+assert.strictEqual(statusIndicator('#hw-storage-summary', 'UNVERIFIED')?.attributes['data-state'], 'unknown');
+sample.nvme = originalNvme;
+sample.pools = originalPools;
+const originalSources = sample.sources, originalCapabilities = sample.capabilities, originalErrors = sample.errors;
+sample.sources = {working: 'present', unavailable: 'not_exposed', broken: 'collector_failed'};
+sample.capabilities = [
+    {provider: 'working', capability: 'supported'},
+    {provider: 'optional', capability: 'dependency_missing'},
+    {provider: 'unknown', capability: 'unknown'}
+];
+sample.errors = [];
+saveSettings();
+assert.strictEqual(statusIndicator('#hw-sources', 'Present')?.attributes['data-state'], 'ok');
+assert.strictEqual(statusIndicator('#hw-sources', 'Not exposed on this platform')?.attributes['data-state'], 'neutral');
+assert.strictEqual(statusIndicator('#hw-sources', 'Collector failed')?.attributes['data-state'], 'critical');
+assert.strictEqual(statusIndicator('#hw-capabilities', 'Supported')?.attributes['data-state'], 'ok');
+assert.strictEqual(statusIndicator('#hw-capabilities', 'Dependency missing')?.attributes['data-state'], 'neutral');
+assert.strictEqual(statusIndicator('#hw-capabilities', 'Unknown')?.attributes['data-state'], 'unknown');
+sample.sources = originalSources;
+sample.capabilities = originalCapabilities;
+sample.errors = originalErrors;
+saveSettings();
 const originalFindings = sample.summary.findings;
 sample.summary.findings = ['CPU evidence', 'Thermal evidence', 'Storage evidence',
     'Network evidence', 'Routing evidence'];
@@ -907,10 +975,20 @@ assert.strictEqual(quickValue('network', 'Link health'), '3 / 3 up', 'an unassig
 assert(!sectionText('#hw-routing-context').includes('igc1') && sectionText('#hw-inventory-spare-table').includes('igc1'),
     'a known unassigned port with no carrier stays accessible without cluttering routed ports');
 assert(sectionText('#hw-routing-context').includes('+2 CRC errors'));
+assert.strictEqual(statusIndicator('#hw-routing-context', 'Carrier up')?.attributes['data-state'], 'ok');
+assert.strictEqual(statusIndicator('#hw-routing-context', '+2 CRC errors')?.attributes['data-state'], 'warning');
+assert.strictEqual(statusIndicator('#hw-inventory-spare-table', 'No carrier')?.attributes['data-state'], 'neutral',
+    'an unassigned inactive port is not shown as a failure');
+sample.nic[2].status = 'no carrier';
+saveSettings();
+assert.strictEqual(statusIndicator('#hw-routing-context', 'No carrier')?.attributes['data-state'], 'warning',
+    'an assigned inactive port is shown as needing attention');
+sample.nic[2].status = 'active';
+saveSettings();
 assert.strictEqual(classStates['#hw-inventory-spare-ports:hidden'], false);
 assert.strictEqual(texts['#hw-recent-link-events'], 'Logged link changes in the last hour: 0');
 assert(renderedText.includes('Ethernet 10Gbase-Twinax <full-duplex>'), 'full media stays plain text in inventory');
-assert.strictEqual(texts['#hw-category-network'], 'Warning');
+assert.strictEqual(statusIndicator('#hw-category-network', 'Warning')?.attributes['data-state'], 'warning');
 assert.strictEqual(quickNote('network', 'Configured backup link'), 'Link trouble: igc3');
 assert.strictEqual(quickNote('network', 'Current default route'), 'No new errors in comparable counters');
 assert(texts['#hw-overview-diagnosis'].includes('OPT1 (igc3): CRC errors +2'));
@@ -970,7 +1048,7 @@ assert.strictEqual(legendValue('nic', 'CRC errors'), '2');
 sample.nic[1].fault_deltas = {crc_errs: 0, rx_errs: 0};
 sample.summary.findings = ['igc3: awaiting a second clean sample.'];
 saveSettings();
-assert.strictEqual(texts['#hw-category-network'], 'Warning');
+assert.strictEqual(statusIndicator('#hw-category-network', 'Warning')?.attributes['data-state'], 'warning');
 assert(texts['#hw-overview-diagnosis'].includes('alert is still active'));
 assert.strictEqual(quickValue('network', 'CRC errors on OPT1 (igc3)'), '0',
     'recovery does not erase the interface trend or clear the collector warning early');
@@ -980,7 +1058,7 @@ assert.strictEqual(classStates['#hw-overview-diagnosis:hidden'], true, 'a route-
 assert(quickNote('network', 'Current default route').includes('IPv6 routing data unavailable'));
 sample.nic[0].fault_deltas = {};
 saveSettings();
-assert.strictEqual(texts['#hw-category-network'], 'Unknown',
+assert.strictEqual(statusIndicator('#hw-category-network', 'Unknown')?.attributes['data-state'], 'unknown',
     'quiet counters on other ports cannot establish default-route link health');
 
 sample.sources['ifconfig:ix1'] = 'collector_failed';
@@ -1085,7 +1163,7 @@ async function checkDashboardWidget() {
         not_exposed: 'No measurements', status: 'Hardware status', warning: 'Drive alerts',
         hottest: 'Hottest drive', links: 'Links up'};
     function widgetNode() {
-        return {children: [], value: null, getAttribute() { return this.id; }};
+        return {children: [], value: null, attributes: {}, classes: new Set(), getAttribute() { return this.id; }};
     }
     const mounted = widgetNode(), other = widgetNode();
     const instanceId = 'vitals"][data-widget-instance-id="other';
@@ -1104,12 +1182,18 @@ async function checkDashboardWidget() {
             first() { return widgetElement(nodes.slice(0, 1)); },
             appendTo(target) { target.nodes[0].children.push(nodes[0]); return this; },
             empty() { nodes[0].children.length = 0; return this; },
+            attr(name, value) { nodes[0].attributes[name] = value; return this; },
+            addClass(name) { nodes[0].classes.add(name); return this; },
             text(value) { nodes[0].value = value; return this; }
         };
     }
     const rendered = () => {
         const labels = node => [node.value, ...node.children.flatMap(labels)].filter(value => value !== null);
         return labels(mounted);
+    };
+    const indicators = () => {
+        const nodes = node => [node, ...node.children.flatMap(nodes)];
+        return nodes(mounted).filter(node => node.attributes?.['data-state']);
     };
     class BaseWidget {
         constructor() { this.translations = translations; }
@@ -1119,22 +1203,26 @@ async function checkDashboardWidget() {
         }
     }
     const context = {$: widgetElement, BaseWidget};
-    vm.runInNewContext(withTemperature(widget), context);
+    vm.runInNewContext(withClientModules(widget), context);
     const instance = new context.Widget({});
     instance.id = instanceId;
     const detached = instance.getMarkup().nodes[0];
     await instance.onMarkupRendered();
     assert.deepStrictEqual(rendered(), ['Disabled']);
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'neutral');
     response = {status: 'stale'};
     await instance.onWidgetTick();
     assert.deepStrictEqual(rendered(), ['Stale']);
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'warning');
     response = {status: 'present', nvme: [{device: '/dev/nvme0', temperature_c: null, critical_warning: 0}],
         nic: [{name: 'ix0', link_up: false, counters: {crc_errs: 2}}]};
     await instance.onWidgetTick();
-    assert.deepStrictEqual(rendered(), ['Links up', '0 / 1'], 'missing temperatures and cumulative fault totals are not displayed');
+    assert.deepStrictEqual(rendered(), ['Drive alerts', '0', 'Links up', '0 / 1'],
+        'reported clear NVMe warning flags show a check while link counts remain neutral');
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'ok');
     response.nvme[0].sensors_c = {'1': 47.85, '2': null};
     await instance.onWidgetTick();
-    assert.deepStrictEqual(rendered(), ['Hottest drive', 'nvme0: 47.9 °C', 'Links up', '0 / 1']);
+    assert.deepStrictEqual(rendered(), ['Drive alerts', '0', 'Hottest drive', 'nvme0: 47.9 °C', 'Links up', '0 / 1']);
     response.temperature_display_unit = 'fahrenheit';
     response.nvme[0].temperature_c = 42;
     response.nvme[0].critical_warning = 2;
@@ -1142,9 +1230,24 @@ async function checkDashboardWidget() {
     response.nic.push({name: 'ix1', link_up: null, counters: {}});
     await instance.onWidgetTick();
     assert.deepStrictEqual(rendered(), ['Drive alerts', '1', 'Hottest drive', 'nvme0: 118.1 °F', 'Links up', '0 / 1']);
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'critical');
+    response = {status: 'present', nvme: [{device: '/dev/nvme0', critical_warning: null}], nic: []};
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['Drive alerts', '—']);
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'unknown',
+        'missing NVMe warning flags are not shown as healthy');
+    response.nvme.push({device: '/dev/nvme1', critical_warning: 0});
+    await instance.onWidgetTick();
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'unknown',
+        'one clear drive does not hide another drive with unknown warning status');
+    response = {status: 'not_exposed'};
+    await instance.onWidgetTick();
+    assert.deepStrictEqual(rendered(), ['No measurements']);
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'neutral');
     response = null;
     await instance.onWidgetTick();
     assert.deepStrictEqual(rendered(), ['Read failed'], 'transport failures do not leave stale values visible');
+    assert.strictEqual(indicators()[0].attributes['data-state'], 'critical');
     response = {status: 'disabled'};
     await instance.onWidgetTick();
     assert.deepStrictEqual(rendered(), ['Disabled'], 'disabling sharing clears previously displayed metrics');

@@ -15,6 +15,7 @@ class IndexController extends \OPNsense\Base\IndexController
             'hardware-health-firmware-evidence.js',
         ]);
         $this->view->hardwareTemperatureScript = $this->scriptUrl('hardware-health-temperature.js');
+        $this->view->hardwareStatusScript = $this->scriptUrl('hardware-health-status.js');
         $this->view->pick('OPNsense/HardwareHealth/index');
     }
 

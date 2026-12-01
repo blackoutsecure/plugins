@@ -42,7 +42,7 @@
   .hw-content :is(.alert-danger, .label-danger, .text-danger, [data-state="critical"]) {
     --hw-state-tone: var(--hw-danger);
   }
-  .hw-content :is(.alert, .hw-category-state, .hw-inventory-state) {
+  .hw-content .alert {
     color: inherit;
     background-color: color-mix(in srgb, var(--hw-state-tone, currentColor) 10%, transparent);
     border-color: color-mix(in srgb, var(--hw-state-tone, transparent) 55%, currentColor);
@@ -102,6 +102,7 @@
   .hw-overview-heading h2 { font-size: 1.3em; margin: 0; }
   .hw-overview-heading p { margin: 0; }
   .hw-overview-status { margin: 0 0 16px; padding: 10px 12px; overflow-wrap: anywhere; }
+  .hw-overview-state-line { display: flex; align-items: center; gap: 6px; }
   #hw-overview-diagnosis { margin: 4px 0 0; max-width: 75ch; }
   .hw-overview-status > a { display: inline-block; margin-top: 6px; }
   .hw-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
@@ -109,9 +110,16 @@
   .hw-overview-grid .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .hw-overview-grid .panel-body { flex: 1; }
   .hw-overview-grid .panel-footer { display: flex; flex-wrap: wrap; gap: 6px 16px; line-height: 1.6; }
-  .hw-category-state {
-    flex: 0 0 auto; font-size: .85em;
-    border-width: 1px; border-style: solid;
+  .hw-category-state { flex: 0 0 auto; }
+  .hw-status-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+  .hw-status-icon > .fa { font-size: 1.1em; }
+  .hw-content .hw-status-icon[data-state="ok"] > .fa { color: color-mix(in srgb, currentColor 35%, var(--hw-success)); }
+  .hw-content .hw-status-icon:is([data-state="attention"], [data-state="warning"]) > .fa {
+    color: color-mix(in srgb, currentColor 35%, var(--hw-warning));
+  }
+  .hw-content .hw-status-icon[data-state="critical"] > .fa { color: color-mix(in srgb, currentColor 35%, var(--hw-danger)); }
+  .hw-content .hw-status-icon:is([data-state="neutral"], [data-state="unknown"]) > .fa {
+    color: color-mix(in srgb, currentColor 65%, transparent);
   }
   .hw-overview-metric + .hw-overview-metric { border-top: 1px solid var(--hw-divider); padding-top: 10px; margin-top: 10px; }
   .hw-overview-metric { overflow-wrap: anywhere; }
@@ -167,10 +175,8 @@
   .hw-inventory-unit { padding: 12px 0; border-bottom: 1px solid var(--hw-divider); }
   .hw-inventory-unit .hw-inventory-facts { margin-bottom: 0; }
   .hw-inventory-unit-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
-  .hw-inventory-state {
-    display: inline-block; font-size: .92em; font-weight: 600; line-height: 1.3; padding: 2px 6px;
-    border-width: 1px; border-style: solid; border-radius: 3px;
-  }
+  .hw-inventory-state { display: inline-flex; align-items: center; gap: 4px; font-size: .92em; font-weight: 600; line-height: 1.3; }
+  .hw-link-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .hw-inventory-spare { display: block; width: 100%; max-width: 200px; height: 10px; margin-top: 3px; overflow: visible; }
   .hw-inventory-spare .hw-spare-track { fill: currentColor; opacity: .14; }
   .hw-inventory-spare .hw-spare-value { fill: var(--hw-plot-primary); }
@@ -182,7 +188,6 @@
   .hw-inventory-port { display: flex; align-items: flex-start; gap: 6px; }
   .hw-inventory-port .hw-inventory-icon { width: 18px; height: 18px; flex-basis: 18px; }
   .hw-inventory-port[data-carrier="active"] .hw-inventory-icon { color: var(--hw-plot-primary); }
-  .hw-inventory-matrix td .hw-inventory-state { display: table; margin-top: 4px; }
   .hw-inventory-disclosure { border-bottom: 1px solid var(--hw-divider); }
   .hw-inventory-disclosure > summary {
     display: list-item; list-style-position: inside; cursor: pointer; min-height: 44px; padding: 11px 6px; font-weight: 600;
@@ -310,7 +315,10 @@
       </div>
       <div class="hw-overview-status alert alert-info" id="hw-overview-status">
         <div role="status">
-          <strong id="hw-overview-state">{{ lang._('Loading hardware readings') }}...</strong>
+          <div class="hw-overview-state-line">
+            <span id="hw-overview-indicator"></span>
+            <strong id="hw-overview-state">{{ lang._('Loading hardware readings') }}...</strong>
+          </div>
           <p id="hw-overview-diagnosis" class="hidden"></p>
         </div>
         <a id="hw-findings-more" class="hw-details-link hidden" href="#hw-detail-findings"></a>
@@ -319,7 +327,7 @@
         <section class="panel panel-default" aria-labelledby="hw-compute-title">
           <div class="panel-heading">
             <h3 class="panel-title" id="hw-compute-title">{{ lang._('CPU') }}</h3>
-            <span class="label hw-category-state" id="hw-category-compute"></span>
+            <span class="hw-category-state" id="hw-category-compute"></span>
           </div>
           <div class="panel-body" id="hw-quick-compute"></div>
           <div class="panel-footer">
@@ -330,7 +338,7 @@
         <section class="panel panel-default" aria-labelledby="hw-cooling-title">
           <div class="panel-heading">
             <h3 class="panel-title" id="hw-cooling-title">{{ lang._('Thermal & Cooling') }}</h3>
-            <span class="label hw-category-state" id="hw-category-thermal"></span>
+            <span class="hw-category-state" id="hw-category-thermal"></span>
           </div>
           <div class="panel-body" id="hw-quick-cooling"></div>
           <div class="panel-footer">
@@ -341,7 +349,7 @@
         <section class="panel panel-default" aria-labelledby="hw-storage-title">
           <div class="panel-heading">
             <h3 class="panel-title" id="hw-storage-title">{{ lang._('Storage') }}</h3>
-            <span class="label hw-category-state" id="hw-category-storage"></span>
+            <span class="hw-category-state" id="hw-category-storage"></span>
           </div>
           <div class="panel-body" id="hw-quick-storage"></div>
           <div class="panel-footer">
@@ -352,7 +360,7 @@
         <section class="panel panel-default" aria-labelledby="hw-network-title">
           <div class="panel-heading">
             <h3 class="panel-title" id="hw-network-title">{{ lang._('Network') }}</h3>
-            <span class="label hw-category-state" id="hw-category-network"></span>
+            <span class="hw-category-state" id="hw-category-network"></span>
           </div>
           <div class="panel-body" id="hw-quick-network"></div>
           <div class="panel-footer">
@@ -887,6 +895,7 @@
 {% endfor %}
 <script type="module">
 import { temperatureDisplay } from '{{ hardwareTemperatureScript }}';
+import { hardwareStatus } from '{{ hardwareStatusScript }}';
 
 $(function () {
     'use strict';
@@ -965,7 +974,7 @@ $(function () {
         permission_denied: 'Permission denied', disabled: 'Disabled', unsupported: 'Unsupported',
         degraded: 'Degraded', unknown: 'Unknown'
     };
-    const inventory = initHwInventory(hardwareStates, capabilityStates);
+    const inventory = initHwInventory(hardwareStates, capabilityStates, hardwareStatus);
     function sourceLabel(code) {
         return sourceLabels[code] || text(code);
     }
@@ -1691,7 +1700,7 @@ $(function () {
         const generated = Date.parse((data.meta || {}).generated_at);
         windowEnd = Number.isFinite(generated) ? generated : Date.now();
         const temperature = temperatureDisplay(data.meta?.temperature_display_unit);
-        renderHwOverview(data, windowEnd, temperature, sources => missingTelemetry(data, sources));
+        renderHwOverview(data, windowEnd, temperature, sources => missingTelemetry(data, sources), hardwareStatus);
         syncFindings();
         const sampleTime = Date.parse(data.meta?.sampled_at === undefined ? data.meta?.generated_at : data.meta.sampled_at);
         $('#hw-updated').text('Last updated: ' + (Number.isFinite(sampleTime) ? new Date(sampleTime).toLocaleString() : 'Waiting for a sample'));
