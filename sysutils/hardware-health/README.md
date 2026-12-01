@@ -14,30 +14,34 @@ Open it at **Reporting > Hardware** (`/ui/hardwarehealth`) or add the
 
 ## Interface
 
-The screenshots use representative, redacted data. They show the 0.3.0
-interface without exposing appliance identifiers, addresses, or private
-readings.
+These screenshots were captured from a running OPNsense installation after
+reinstalling 0.3.0. Readings are real; host, network and device identifiers
+and timestamps have been hidden. Available readings vary by hardware.
 
 ### Overview
 
 ![Hardware Health overview](docs/hardware/screenshots/overview.png)
 
-Prioritized warnings, recent trends, and direct links to the evidence behind
-the result.
+Prioritized findings and recent CPU and cooling trends.
+
+### History
+
+![Hardware Health temperature history](docs/hardware/screenshots/history.png)
+
+Explore saved temperature readings over a selected time range.
 
 ### Devices and inventory
 
 ![Hardware Health inventory](docs/hardware/screenshots/inventory.png)
 
-Network carrier and route roles, NVMe and ZFS health, thermal coverage,
-platform context, and a searchable capability/source record.
+Network carrier and route roles alongside NVMe and ZFS health. Device and
+network identifiers are redacted.
 
 ### Settings and diagnostics
 
 ![Hardware Health settings](docs/hardware/screenshots/settings.png)
 
-Local sampling, thresholds, readers, dependencies, firmware evidence,
-microcode applicability, and diagnostic exports.
+Control local sampling, retention, display units, and optional readers.
 
 ## What it can do
 
