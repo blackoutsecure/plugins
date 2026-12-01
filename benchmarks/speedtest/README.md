@@ -6,6 +6,7 @@ NDT7, and iperf3 in one interface for running tests, managing targets, and
 reviewing results.
 
 Open **Interfaces > Diagnostics > Speedtest** to use it.
+See the [privacy statement](#privacy-statement) before enabling a provider.
 
 ## Features
 
@@ -145,7 +146,7 @@ configurations; saved values can differ.
 | --- | --- | --- |
 | Default network | Speedtest.net (Ookla) | Preferred provider for **Default network first**, when enabled and usable. |
 | Automatic selection | Default network first | Provider/target ranking policy. |
-| Auto-check public target catalogs | On | Checks enabled provider catalogs when needed or when the refresh interval has elapsed. |
+| Auto-check public target catalogs | On | Starts a catalog check when enabled providers need a refresh; discovery may also contact eligible disabled providers. See the [privacy statement](#privacy-statement). |
 | Catalog refresh interval | 1,440 minutes | Minimum interval between automatic checks; range 60-525,600 minutes. |
 | Maximum candidates per provider | 64 | Maximum targets considered per provider; range 1-100. |
 | Latency samples | 3 | Number of probes per target; range 1-10. |
@@ -255,7 +256,7 @@ route before using automatic shaping.
 ABI and architecture, plus each provider engine, client availability, and
 target readiness. It also contains command-line and automation help.
 
-## Results, history, and privacy
+## Results and history
 
 The **Results** page displays aggregate statistics and a chart of the latest
 20 measurements. Search up to 5,000 displayed results by date, provider,
@@ -268,30 +269,69 @@ history** clears local measurement history, including any remaining legacy
 CSV. Shaper update history has separate export and clear controls. The
 dashboard widget shows the latest measurement and aggregate values.
 
-Measurement history is stored under `/var/db/speedtest` and may include the
-client IP, provider, target, route, measurements, provider metadata, and
-selection evidence. Protect backups and exported CSV files accordingly.
+## Privacy statement
+
+You choose which measurement providers to use. Speedtest stores results on
+the firewall and contacts providers to discover or test targets. A contacted
+service can see the connection's source IP address, typically your
+firewall's public IP, along with information associated with that request or
+test. Provider retention and sharing are governed by the provider or server
+operator, not by this plugin.
+
+### Information stored on the firewall
+
+Measurement history is stored under `/var/db/speedtest`. A result may contain
+the date, client IP, provider, target, connection route, throughput, latency,
+jitter, packet loss, test samples, selection evidence, warnings, and
+provider-supplied metadata such as ISP, location, or a result link.
+Configuration, including provider enablement and agreement settings, is stored
+in the OPNsense configuration. Protect configuration backups and exported CSV
+files accordingly.
+
 Configuration and history are retained across normal package uninstall and
 reinstall; an existing legacy CSV is imported when no current history exists.
+**Results > Clear history** clears the local measurement history. Shaper
+history has its own clear action. Neither action removes information already
+stored or published by a provider.
 
-Providers can see your firewall's public IP and measurement traffic.
-Automatic selection may probe more than one enabled provider, and a failed
-transfer may be retried against another target. Provider-side retention and
-sharing are controlled by each provider:
+### Information available to providers
 
-- [Ookla terms](https://www.speedtest.net/about/eula) and
-  [privacy policy](https://www.speedtest.net/about/privacy): review the CLI's
-  restrictions for personal, commercial, and network-device use.
-- [M-Lab privacy policy](https://www.measurementlab.net/privacy/): NDT7
-  publishes measurement data and the client IP under CC0. M-Lab recommends
-  no more than four automated tests per day.
-- [Cloudflare privacy policy](https://www.cloudflare.com/privacypolicy/) and
-  [service terms](https://www.cloudflare.com/website-terms/).
-- LibreSpeed server operators set their own policies; iperf3 sends traffic to
-  the server you configure.
+| Provider | Information and policy |
+| --- | --- |
+| **Cloudflare** | Receives the source IP and HTTP measurement requests; it can infer network or location information and process measurement data under its [privacy policy](https://www.cloudflare.com/privacypolicy/) and [terms](https://www.cloudflare.com/website-terms/). This adapter does not submit results to the browser result-sharing endpoint. |
+| **LibreSpeed** | The selected server receives the source IP and HTTP request metadata and may return ISP or location information. Public servers are independently operated, so their own policies determine retention and logging. The adapter does not enable LibreSpeed result sharing. |
+| **Speedtest.net (Ookla)** | The CLI communicates the source IP, ISP/device and connection metadata, selected server, and measurements; a shareable result may be provided. Review Ookla's [privacy policy](https://www.speedtest.net/about/privacy) and [CLI terms](https://www.speedtest.net/about/eula), including its restrictions on some network-device and commercial uses. |
+| **M-Lab NDT7** | M-Lab publishes measurement data and the client/router IP under CC0, and may archive connection metadata. Review the [M-Lab privacy policy](https://www.measurementlab.net/privacy/) and [acceptable use policy](https://www.measurementlab.net/aup/). M-Lab recommends no more than four automated tests per day. |
+| **iperf3** | The operator-selected server receives the client connection, test traffic, and counters. The adapter does not automatically publish results to a cloud service; the server operator may retain its own data. |
 
-Clearing local history cannot delete data already held or published by a
-provider. Review the linked terms and policies before enabling a provider.
+Automatic selection may probe several enabled providers before choosing a
+target, and a failed transfer may be retried against another target.
+
+### Agreements and your choices
+
+- On a new configuration, Cloudflare, LibreSpeed, and iperf3 are enabled by
+  default; Ookla and M-Lab remain disabled until their agreements are accepted.
+- In **Settings > Providers**, switch off any provider you do not want used
+  for new measurements. You can also exclude individual targets in
+  **Settings > Targets**.
+- Ookla and M-Lab require an explicit agreement before first enablement. Read
+  the linked details in the dialog and choose **I agree and continue** only
+  if you accept them. **Disagree / back out** leaves the provider disabled.
+- You can disable a provider later. Disabling it stops its selection for new
+  measurements, but does not erase the saved acknowledgement or recall data
+  already held by the provider. A previously accepted provider may not prompt
+  again when re-enabled; review its current terms before doing so.
+- Catalog discovery is separate from measurement enablement. A manual refresh
+  or an automatic catalog check can contact a disabled provider if its
+  discovery, client, and consent requirements are met. Automatic checks are
+  enabled by default and can run when the Speedtest page opens, even before a
+  test. To avoid future automatic checks, turn off **Auto-check public target
+  catalogs** in **Settings > Behavior** and save the setting. Avoid manually
+  refreshing or discovering that provider as well.
+
+M-Lab's published data cannot be recalled by clearing local history or
+disabling the provider. Consult each provider's policy for its retention,
+sharing, and data-request options.
 
 ## Automation
 
