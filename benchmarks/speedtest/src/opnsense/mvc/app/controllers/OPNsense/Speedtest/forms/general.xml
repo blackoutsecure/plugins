@@ -3,13 +3,13 @@
         <id>speedtest.defaultProvider</id>
         <label>Default network</label>
         <type>dropdown</type>
-        <help>Speedtest.net is the default when enabled, acknowledged, and usable. Default network first tries the configured network before Cloudflare and LibreSpeed.</help>
+        <help>Used only by Default network first. Adaptive and Lowest live latency compare eligible providers without preferring this network.</help>
     </field>
     <field>
         <id>speedtest.selectionMode</id>
         <label>Automatic selection</label>
         <type>dropdown</type>
-        <help>Default network first ranks providers before comparing their targets. Adaptive combines live latency and jitter with recent throughput. Lowest live latency ignores history.</help>
+        <help>Default network first prefers the configured network when usable. Adaptive compares live latency and jitter with recent download and upload history; Lowest live latency ignores history. Neither uses the default network preference.</help>
     </field>
     <field>
         <id>speedtest.autoRefresh</id>
@@ -21,49 +21,49 @@
         <id>speedtest.refreshInterval</id>
         <label>Catalog refresh interval</label>
         <type>text</type>
-        <help>Minutes between automatic public target-catalog checks.</help>
+        <help>Minutes between automatic public target-catalog checks; whole number from 60 to 525600.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>speedtest.maxCandidates</id>
         <label>Maximum candidates per provider</label>
         <type>text</type>
-        <help>Maximum configured/public targets to latency-probe for one automatic run.</help>
+        <help>Maximum configured/public targets to latency-probe for one automatic run; whole number from 1 to 100.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>speedtest.pingSamples</id>
         <label>Latency samples</label>
         <type>text</type>
-        <help>Number of probes per target. Automatic selection uses median latency plus jitter.</help>
+        <help>Number of probes per target, from 1 to 10. Automatic selection uses median latency plus jitter.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>speedtest.probeTimeout</id>
         <label>Probe timeout</label>
         <type>text</type>
-        <help>Seconds to wait for a target-selection probe.</help>
+        <help>Seconds to wait for a target-selection probe; whole number from 1 to 20.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>speedtest.probeWorkers</id>
         <label>Probe concurrency</label>
         <type>text</type>
-        <help>Maximum target probes running concurrently.</help>
+        <help>Maximum target probes running concurrently; whole number from 1 to 32.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>speedtest.testDuration</id>
         <label>Transfer duration</label>
         <type>text</type>
-        <help>Seconds per direction for HTTP and iperf3-compatible transfers; providers with fixed protocol timing use their own duration.</help>
+        <help>Seconds per direction for HTTP and iperf3-compatible transfers; whole number from 2 to 30. Providers with fixed protocol timing use their own duration.</help>
         <advanced>true</advanced>
     </field>
     <field>
         <id>speedtest.transferStreams</id>
         <label>Transfer streams</label>
         <type>text</type>
-        <help>Concurrent streams for compatible HTTP and TCP iperf3 transfers.</help>
+        <help>Concurrent streams for compatible HTTP and TCP iperf3 transfers; whole number from 1 to 8.</help>
         <advanced>true</advanced>
     </field>
 </form>

@@ -82,7 +82,7 @@
         <id>server.bandwidth</id>
         <label>UDP offered rate (Mbps)</label>
         <type>text</type>
-        <help>Fixed iperf3 UDP send rate. Set to zero to use 100 Mbps. Ignored for TCP targets.</help>
+        <help>Optional whole number from 0 to 1000000. Blank or zero uses 100 Mbps. Ignored for TCP targets.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>
@@ -92,7 +92,7 @@
         <id>server.port</id>
         <label>Port</label>
         <type>text</type>
-        <help>iperf3 server port (default 5201), or an optional native-CLI target port.</help>
+        <help>Optional whole number from 1 to 65535. iperf3 defaults to port 5201 when blank.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>

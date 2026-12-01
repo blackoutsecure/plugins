@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 
 PROVIDER_LABELS = {
@@ -116,7 +116,7 @@ class SpeedResult:
     upload: float
     server_id_output: Any = None
     link: str = ""
-    jitter: float = 0.0
+    jitter: Optional[float] = None
     packet_loss: Any = None
     packet_loss_method: str = ""
     loaded_latency: float = 0.0

@@ -88,6 +88,8 @@ class ProgressReporter:
         **details,
     ) -> None:
         with self.lock:
+            if phase == "preparing-transfer":
+                self.state.pop("jitter", None)
             self.state["phase"] = phase
             self.state["message"] = message
             if percent is not None:

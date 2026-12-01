@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from statistics import mean, median
-from typing import Callable, List, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .config import is_relative_http_path
 from .errors import TransferError
@@ -142,12 +142,21 @@ def open_request(
     return opener(require_public).open(request, timeout=timeout)
 
 
-def fetch_json(url: str, timeout: float, require_public: bool = True):
+def fetch_json(
+    url: str,
+    timeout: float,
+    require_public: bool = True,
+    *,
+    response_headers: Optional[Dict[str, str]] = None,
+):
     with open_request(url, timeout, require_public=require_public) as response:
         body = response.read(4 * 1024 * 1024 + 1)
         if len(body) > 4 * 1024 * 1024:
             raise ValueError("Remote JSON response is too large")
         payload = json.loads(body.decode("utf-8"))
+        if response_headers is not None:
+            for name in response_headers:
+                response_headers[name] = response.headers.get(name, "")
     return payload
 
 

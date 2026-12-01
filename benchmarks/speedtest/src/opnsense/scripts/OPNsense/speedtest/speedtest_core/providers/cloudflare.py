@@ -35,8 +35,8 @@ class CloudflareAdapter(ProviderAdapter):
         "data": (
             "Cloudflare estimates ASN and location from the IP, truncates IPv4 "
             "to /24 and IPv6 to /48, and shares anonymized measurement data with "
-            "partners. A test can consume up to 200 MB; this adapter does not call "
-            "the browser result-sharing endpoint."
+            "partners. The browser test cites up to 200 MB; this adapter can use "
+            "more and does not call the browser result-sharing endpoint."
         ),
         "trust": (
             "Global commercial network with public methodology. /__down and /__up "
@@ -181,6 +181,7 @@ class CloudflareAdapter(ProviderAdapter):
         client_metadata, client_warnings = self._client_info(server, settings)
         client_ip = str(client_metadata.get("ip", ""))
         colo = str(client_metadata.get("colo", ""))
+        has_jitter = len(probe.samples) > 1
         if colo and "DNS-routed" in server.location:
             server.location = f"Global / edge {colo}"
         return SpeedResult(
@@ -189,7 +190,8 @@ class CloudflareAdapter(ProviderAdapter):
             client_ip=client_ip,
             server=server,
             latency=probe.latency,
-            jitter=probe.jitter,
+            jitter=probe.jitter if has_jitter else None,
+            jitter_method="http-probe-variation" if has_jitter else "not-supplied",
             download=download,
             upload=upload,
             packet_loss=None,

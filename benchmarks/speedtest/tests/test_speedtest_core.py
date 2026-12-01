@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -109,6 +111,28 @@ class ScheduledMeasurementTests(unittest.TestCase):
 
 
 class InterfaceRenderingTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("php"), "PHP is required for controller tests")
+    def test_provider_url_reset_saves_only_the_requested_field(self):
+        completed = subprocess.run(
+            [shutil.which("php"), str(PLUGIN_ROOT / "tests/test_speedtest_provider_reset.php")],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_resettable_urls_match_runtime_provider_defaults(self):
+        model = ET.parse(
+            PLUGIN_ROOT / "src/opnsense/mvc/app/models/OPNsense/Speedtest/Speedtest.xml"
+        )
+        settings = Settings()
+        for field, expected in {
+            "cloudflareBaseUrl": settings.cloudflare_base_url,
+            "librespeedListUrl": settings.librespeed_list_url,
+            "ndt7LocateUrl": settings.ndt7_locate_url,
+        }.items():
+            with self.subTest(field=field):
+                self.assertEqual(model.findtext(f"./items/{field}/default"), expected)
+
     def test_existing_legacy_speedtest_client_is_preserved(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -395,7 +419,7 @@ class InterfaceRenderingTests(unittest.TestCase):
             PLUGIN_ROOT
             / "src/opnsense/mvc/app/views/OPNsense/Speedtest/index.volt"
         ).read_text(encoding="utf-8")
-        self.assertIn('"installprovider"', view)
+        self.assertIn("installprovider", view)
         self.assertIn("removeprovider", view)
         self.assertIn("speedtestReconcileProviderDependency", view)
         self.assertIn("dependency.installRequired", view)
@@ -471,6 +495,32 @@ class InterfaceRenderingTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_new_defaults_match_model_and_existing_choices_are_preserved(self):
+        model = ET.parse(
+            PLUGIN_ROOT / "src/opnsense/mvc/app/models/OPNsense/Speedtest/Speedtest.xml"
+        ).getroot()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            for content in (
+                None,
+                "<opnsense><OPNsense><speedtest/></OPNsense></opnsense>",
+            ):
+                if content is not None:
+                    path.write_text(content, encoding="utf-8")
+                settings = load_settings(str(path))
+                self.assertEqual(settings.default_provider, "librespeed")
+                self.assertEqual(settings.selection_mode, "adaptive")
+                self.assertEqual(model.findtext("./items/defaultProvider/default"), settings.default_provider)
+                self.assertEqual(model.findtext("./items/selectionMode/default"), settings.selection_mode)
+            path.write_text(
+                "<opnsense><OPNsense><speedtest><defaultProvider>ookla</defaultProvider>"
+                "<selectionMode>preferred</selectionMode></speedtest></OPNsense></opnsense>",
+                encoding="utf-8",
+            )
+            existing = load_settings(str(path))
+        self.assertEqual(existing.default_provider, "ookla")
+        self.assertEqual(existing.selection_mode, "preferred")
+
     def test_config_reads_provider_flags_and_server_rows(self):
         payload = """<?xml version="1.0"?>
 <opnsense>
@@ -651,8 +701,8 @@ class ProviderParsingTests(unittest.TestCase):
 
     def test_default_provider_settings_require_opt_in_only_for_restricted_adapters(self):
         settings = Settings()
-        self.assertEqual(settings.default_provider, "ookla")
-        self.assertEqual(settings.selection_mode, "preferred")
+        self.assertEqual(settings.default_provider, "librespeed")
+        self.assertEqual(settings.selection_mode, "adaptive")
         self.assertFalse(settings.providers["ookla"])
         self.assertFalse(settings.providers["ndt7"])
         self.assertTrue(settings.providers["iperf3"])
@@ -740,6 +790,61 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(servers[0].download_path, "ndt/v7/download")
         self.assertEqual(servers[0].location, "Example City")
 
+    def test_ndt7_locate_captures_only_ip_based_client_location_headers(self):
+        response = mock.MagicMock()
+        stream = response.__enter__.return_value
+        stream.read.return_value = json.dumps({
+            "results": [{
+                "hostname": "ndt.example.test",
+                "location": {"city": "Washington", "country": "US"},
+                "urls": {"wss:///ndt/v7/download": "wss://ndt.example.test/?access_token=secret"},
+            }]
+        }).encode()
+        stream.headers = {
+            "X-Locate-Clientlatlon": "40.5,-74.0",
+            "X-Locate-Clientlatlon-Method": "appengine-latlong",
+            "Set-Cookie": "private",
+        }
+        headers = {"X-Locate-Clientlatlon": "", "X-Locate-Clientlatlon-Method": ""}
+        server_location = {}
+        adapter = Ndt7Adapter()
+        with mock.patch("speedtest_core.http.open_request", return_value=response) as request:
+            url = adapter._service_url(
+                Settings(ndt7_consent=True), "ndt.example.test", "download", headers, server_location
+            )
+        self.assertIn("access_token=secret", url)
+        request.assert_called_once()
+        location = adapter._client_location(headers)
+        self.assertEqual(location["latitude"], 40.5)
+        self.assertEqual(location["longitude"], -74.0)
+        self.assertEqual(location["locationSource"], "mlab-locate")
+        self.assertEqual(server_location, {"city": "Washington", "country": "US"})
+        self.assertNotIn("Set-Cookie", headers)
+        self.assertNotIn("secret", json.dumps(location))
+
+    def test_ndt7_ignores_user_selected_or_invalid_locate_coordinates(self):
+        for method, coordinates in [
+            ("user-country", "40.5,-74.0"),
+            ("user-region", "40.5,-74.0"),
+            ("user-latlon", "40.5,-74.0"),
+            ("", "40.5,-74.0"),
+            ("appengine-latlong", "NaN,-74"),
+            ("appengine-latlong", "91,-74"),
+            ("appengine-latlong", "40,-181"),
+            ("appengine-latlong", "0,0"),
+            ("appengine-latlong", "not coordinates"),
+        ]:
+            with self.subTest(method=method, coordinates=coordinates):
+                self.assertEqual(Ndt7Adapter._client_location({
+                    "X-Locate-Clientlatlon": coordinates,
+                    "X-Locate-Clientlatlon-Method": method,
+                }), {})
+        for method in ("appengine-region", "appengine-country", "maxmind-remoteip"):
+            self.assertEqual(Ndt7Adapter._client_location({
+                "X-Locate-Clientlatlon": "0,-74",
+                "X-Locate-Clientlatlon-Method": method,
+            })["latitude"], 0)
+
     def test_ndt7_requires_explicit_publication_consent(self):
         with self.assertRaisesRegex(ProviderUnavailableError, "consent"):
             Ndt7Adapter().discover(Settings())
@@ -747,6 +852,17 @@ class ProviderParsingTests(unittest.TestCase):
     def test_ookla_requires_explicit_terms_consent(self):
         with self.assertRaisesRegex(ProviderUnavailableError, "acknowledgement"):
             OoklaAdapter().discover(Settings())
+
+    def test_legacy_ookla_status_does_not_claim_jitter(self):
+        adapter = OoklaAdapter()
+        adapter._client_cache = {
+            "id": "legacy",
+            "version": "speedtest-cli 2.1.3",
+            "official": False,
+        }
+        status = adapter.status(Settings(ookla_consent=True))
+        self.assertIn("latency", status["capabilities"])
+        self.assertNotIn("jitter", status["capabilities"])
 
     def test_ookla_discovery_accepts_wrapped_and_individual_targets(self):
         adapter = OoklaAdapter()
@@ -815,6 +931,21 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertTrue(status["requiresConsent"])
         self.assertIn("standard-library", status["message"])
 
+    def test_ndt7_provider_resources_include_the_speed_test_and_documentation(self):
+        settings = Settings(ndt7_consent=True)
+        provider = SpeedtestOrchestrator(
+            settings, {"ndt7": Ndt7Adapter()}
+        ).provider_status()["providers"][0]
+        self.assertEqual(provider["website"], "https://speed.measurementlab.net/")
+        self.assertEqual(provider["profile"]["website"], provider["website"])
+        self.assertEqual(
+            provider["profile"]["documentation"],
+            "https://www.measurementlab.net/tests/ndt/",
+        )
+        self.assertEqual(
+            provider["profile"]["privacy"], "https://www.measurementlab.net/privacy/"
+        )
+
     def test_ndt7_normalizes_native_websocket_results(self):
         adapter = Ndt7Adapter()
         progress = mock.Mock()
@@ -826,9 +957,17 @@ class ProviderParsingTests(unittest.TestCase):
                 "clientIp": "192.0.2.10",
                 "serverIp": "192.0.2.20",
                 "uuid": "download-uuid",
+                "clientLocation": {
+                    "latitude": 40.5,
+                    "longitude": -74.0,
+                    "locationSource": "mlab-locate",
+                    "locationMethod": "appengine-latlong",
+                },
+                "serverLocation": {"city": "Washington", "country": "US"},
             },
             "upload": {
                 "mbps": 20.0,
+                "measurementSource": "server-application",
                 "minRtt": 4.2,
                 "retransmissionPercent": 0.0,
                 "clientIp": "192.0.2.10",
@@ -857,10 +996,50 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertIsNone(result.jitter)
         self.assertEqual(result.latency_method, "tcp-min-rtt")
         self.assertEqual(result.client_ip, "192.0.2.10")
+        self.assertEqual(result.as_dict()["client"]["latitude"], 40.5)
+        self.assertEqual(result.as_dict()["client"]["locationSource"], "mlab-locate")
+        self.assertEqual(result.as_dict()["serverDetails"]["location"], "Washington")
+        self.assertEqual(result.as_dict()["serverDetails"]["country"], "US")
         self.assertEqual(result.network_metadata["retransmissionPercent"]["download"], 0.2)
+        self.assertEqual(result.network_metadata["uploadMeasurementSource"], "server-application")
         self.assertEqual(result.engine, "opnsense-python-websocket")
         self.assertIn("CC0", result.warnings[1])
         self.assertEqual(run_direction.call_count, 2)
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(
+            os.environ, {"OPNSENSE_SPEEDTEST_HISTORY": str(Path(directory) / "history.csv")}
+        ):
+            append_result(result.as_dict())
+            saved = json.loads(read_log(1)[0][13])
+        self.assertEqual(saved["client"]["latitude"], 40.5)
+        self.assertEqual(saved["server"]["location"], "Washington")
+        self.assertEqual(saved["network"]["retransmissionPercent"]["download"], 0.2)
+        self.assertEqual(saved["network"]["uploadMeasurementSource"], "server-application")
+        directions["upload"]["measurementSource"] = "client"
+        with mock.patch.object(
+            adapter,
+            "_run_direction",
+            side_effect=lambda _server, _settings, direction, _progress: directions[direction],
+        ):
+            estimated = adapter.run(
+                Server(provider="ndt7", name="M-Lab", host="ndt.example.test"),
+                Settings(ndt7_consent=True),
+                progress,
+            )
+        self.assertIn("estimated from client bytes", estimated.warnings[-1])
+
+    def test_ndt7_does_not_attach_another_connection_location_to_the_client_ip(self):
+        adapter = Ndt7Adapter()
+        server = Server(provider="ndt7", name="M-Lab", host="ndt.example.test")
+        base = {"mbps": 10, "minRtt": 5, "retransmissionPercent": None, "serverIp": "", "uuid": ""}
+        download = dict(base, clientIp="192.0.2.10", clientLocation={})
+        upload = dict(base, clientIp="192.0.2.11", clientLocation={"latitude": 40.5, "longitude": -74})
+        with mock.patch.object(adapter, "_run_direction", side_effect=[download, upload]):
+            result = adapter.run(server, Settings(ndt7_consent=True))
+        self.assertNotIn("latitude", result.client_metadata)
+        upload["clientIp"] = download["clientIp"]
+        with mock.patch.object(adapter, "_run_direction", side_effect=[download, upload]):
+            result = adapter.run(server, Settings(ndt7_consent=True))
+        self.assertEqual(result.client_metadata["latitude"], 40.5)
 
     def test_ndt7_runs_both_directions_on_the_native_websocket_client(self):
         class Connection:
@@ -926,10 +1105,17 @@ class ProviderParsingTests(unittest.TestCase):
         progress = mock.Mock()
         for direction in ("download", "upload"):
             connection = Connection(direction)
+            def service_url(_settings, _host, _direction, headers, server_location):
+                headers.update({
+                    "X-Locate-Clientlatlon": "40.5,-74.0",
+                    "X-Locate-Clientlatlon-Method": "appengine-latlong",
+                })
+                server_location.update({"city": "Washington", "country": "US"})
+                return f"wss://ndt.example.test/{direction}"
             with mock.patch.object(
                 adapter,
                 "_service_url",
-                return_value=f"wss://ndt.example.test/{direction}",
+                side_effect=service_url,
             ), mock.patch(
                 "speedtest_core.providers.ndt7.WebSocket.connect",
                 return_value=connection,
@@ -943,6 +1129,8 @@ class ProviderParsingTests(unittest.TestCase):
             self.assertGreater(result["mbps"], 0)
             self.assertEqual(result["minRtt"], 4.2)
             self.assertEqual(result["uuid"], f"{direction}-uuid")
+            self.assertEqual(result["clientLocation"]["longitude"], -74.0)
+            self.assertEqual(result["serverLocation"]["city"], "Washington")
             progress.sample.assert_called()
 
     def test_ndt7_upload_reaches_line_rate_while_server_is_quiet(self):
@@ -978,6 +1166,60 @@ class ProviderParsingTests(unittest.TestCase):
 
         self.assertAlmostEqual(result["mbps"], 200.0, delta=1.0)
         connection.receive.assert_called_once()
+
+    def test_ndt7_upload_grows_frames_when_small_frames_limit_throughput(self):
+        elapsed = 0.0
+        sizes = []
+        connection = mock.Mock()
+        connection.pending.return_value = 0
+        connection.receive.side_effect = WebSocketClosed
+
+        def send(payload):
+            nonlocal elapsed
+            sizes.append(len(payload))
+            elapsed += 0.001 + len(payload) * 8 / 400_000_000
+
+        def poll(readable, _writable, _exceptional, _timeout):
+            return (readable if elapsed >= 7 else []), [], []
+
+        connection.send_binary.side_effect = send
+        adapter = Ndt7Adapter()
+        server = Server(provider="ndt7", name="M-Lab", host="ndt.example.test")
+        with mock.patch.object(
+            adapter, "_service_url", return_value="wss://ndt.example.test/upload"
+        ), mock.patch(
+            "speedtest_core.providers.ndt7.WebSocket.connect", return_value=connection
+        ), mock.patch(
+            "speedtest_core.providers.ndt7.select", SimpleNamespace(select=poll)
+        ), mock.patch(
+            "speedtest_core.providers.ndt7.time", SimpleNamespace(monotonic=lambda: elapsed)
+        ):
+            result = adapter._run_direction(server, Settings(ndt7_consent=True), "upload")
+
+        self.assertEqual(max(sizes), 64 * 1024)
+        self.assertGreater(result["mbps"], 150)
+        self.assertLess(result["mbps"], 400)
+        self.assertEqual(result["measurementSource"], "client")
+
+    def test_ndt7_keeps_zero_server_upload_when_later_messages_have_no_counter(self):
+        connection = mock.Mock()
+        connection.pending.return_value = 1
+        connection.receive.side_effect = [
+            (0x1, json.dumps({"AppInfo": {"NumBytes": 0, "ElapsedTime": 1_000_000}}).encode()),
+            (0x1, json.dumps({"ConnectionInfo": {"UUID": "measurement"}}).encode()),
+            WebSocketClosed(),
+        ]
+        adapter = Ndt7Adapter()
+        server = Server(provider="ndt7", name="M-Lab", host="ndt.example.test")
+        with mock.patch.object(
+            adapter, "_service_url", return_value="wss://ndt.example.test/upload"
+        ), mock.patch(
+            "speedtest_core.providers.ndt7.WebSocket.connect", return_value=connection
+        ):
+            result = adapter._run_direction(server, Settings(ndt7_consent=True), "upload")
+        self.assertEqual(result["mbps"], 0)
+        self.assertEqual(result["measurementSource"], "server-application")
+        self.assertEqual(result["uuid"], "measurement")
 
     def test_measurement_route_reports_opnsense_egress(self):
         class UdpSocket:
@@ -1070,6 +1312,7 @@ class ProviderParsingTests(unittest.TestCase):
             side_effect=route_for,
         ):
             result = orchestrator.run("ookla", "100")
+        self.assertIsNone(result["jitter"])
         self.assertEqual(result["selection"]["route"], resolved_route)
         self.assertEqual(result["network"]["route"], resolved_route)
 
@@ -1098,6 +1341,21 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(metrics["minRtt"], 4.2)
         self.assertEqual(metrics["clientIp"], "192.0.2.10")
         self.assertEqual(metrics["uuid"], "measurement-uuid")
+        self.assertEqual(metrics["mbpsSource"], "server-tcp")
+
+    def test_ndt7_prefers_server_application_goodput_to_tcp_or_client_bytes(self):
+        adapter = Ndt7Adapter()
+        payload = {
+            "AppInfo": {"NumBytes": 12_000_000, "ElapsedTime": 2_000_000},
+            "TCPInfo": {"BytesReceived": 25_000_000, "ElapsedTime": 2_000_000},
+        }
+        metrics = adapter._measurement_metrics(payload, "upload", 40_000_000, 2.0)
+        self.assertEqual(metrics["mbps"], 48.0)
+        self.assertEqual(metrics["mbpsSource"], "server-application")
+        del payload["AppInfo"]["NumBytes"]
+        metrics = adapter._measurement_metrics(payload, "upload", 40_000_000, 2.0)
+        self.assertEqual(metrics["mbps"], 100.0)
+        self.assertEqual(metrics["mbpsSource"], "server-tcp")
 
     def test_iperf3_streams_udp_progress_and_quality(self):
         adapter = Iperf3Adapter()
@@ -1161,6 +1419,7 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(result.packet_loss, 1.5)
         self.assertEqual(result.packet_loss_method, "iperf3-udp")
         self.assertEqual(result.jitter, 0.7)
+        self.assertEqual(result.jitter_method, "iperf3-udp")
         self.assertEqual(result.latency_method, "tcp-connect")
         progress.sample.assert_any_call("download", 125.0, 1.0, 50.0)
         progress.sample.assert_any_call("upload", 25.0, 1.0, 50.0)
@@ -1342,6 +1601,8 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(output["download"], 100.0)
         self.assertEqual(output["upload"], 20.0)
         self.assertEqual(output["latency"], 10.5)
+        self.assertIsNone(output["jitter"])
+        self.assertEqual(output["jitterMethod"], "not-supplied")
         self.assertEqual(output["clientip"], "192.0.2.10")
         self.assertNotIn("internal_ip", output["client"])
         self.assertEqual(output["serverDetails"]["host"], "speed.example.test:8080")
@@ -1397,6 +1658,46 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(output["serverDetails"]["endpoint"], "speed.example.test:8080")
         self.assertEqual(output["packetLoss"], 1.5)
         self.assertTrue(output["packetLossMeasured"])
+
+    def test_official_ookla_does_not_invent_missing_or_invalid_jitter(self):
+        adapter = OoklaAdapter()
+        adapter._client_cache = {"id": "official", "official": True}
+        payload = {
+            "ping": {"latency": 4.0},
+            "server": {"id": 10, "name": "Example", "host": "speed.example.test", "port": 8080},
+            "download": {"bandwidth": 12500000},
+            "upload": {"bandwidth": 2500000},
+        }
+        server = Server(provider="ookla", name="Example", server_id="10")
+        for raw, expected, warning in [
+            (None, None, False),
+            (0, 0.0, False),
+            ("invalid", None, True),
+            (-1, None, True),
+            (True, None, True),
+        ]:
+            with self.subTest(jitter=raw):
+                payload["ping"]["jitter"] = raw
+                with mock.patch.object(adapter, "_command", return_value=mock.Mock(
+                    stdout=json.dumps(payload)
+                )):
+                    result = adapter.run(server, Settings(ookla_consent=True))
+                self.assertEqual(result.jitter, expected)
+                self.assertEqual(
+                    result.jitter_method, "provider" if expected is not None else "not-supplied"
+                )
+                self.assertEqual(bool(result.warnings), warning)
+
+    def test_official_ookla_live_jitter_is_optional(self):
+        adapter = OoklaAdapter()
+        server = Server(provider="ookla", name="Example")
+        progress = mock.Mock()
+        adapter._report_live_event({"type": "ping", "ping": {"latency": 4}}, server, progress)
+        self.assertIsNone(progress.update.call_args.kwargs["jitter"])
+        adapter._report_live_event(
+            {"type": "ping", "ping": {"latency": 4, "jitter": 0}}, server, progress
+        )
+        self.assertEqual(progress.update.call_args.kwargs["jitter"], 0)
 
     def test_official_ookla_streams_live_latency_and_throughput(self):
         adapter = OoklaAdapter()
@@ -1529,6 +1830,47 @@ class ProviderParsingTests(unittest.TestCase):
             CloudflareAdapter().probe(cloud, settings)
         self.assertEqual(probe.call_args.args[0], "https://speed.example.test/__down?bytes=0")
 
+    def test_http_provider_jitter_requires_multiple_latency_samples(self):
+        cases = [
+            ("cloudflare", CloudflareAdapter(), ({"ip": "192.0.2.1"}, [])),
+            ("librespeed", LibreSpeedAdapter(), ("192.0.2.1", {}, [])),
+        ]
+        for provider, adapter, client_info in cases:
+            for samples in ([10.0], [10.0, 11.5]):
+                with self.subTest(provider=provider, samples=samples):
+                    server = Server(
+                        provider=provider, name="Example", base_url="https://speed.example.test"
+                    )
+                    probe = ProbeResult(server=server, latency=10, jitter=1.5, samples=samples)
+                    module = f"speedtest_core.providers.{provider}"
+                    with mock.patch.object(adapter, "probe", return_value=probe), \
+                        mock.patch.object(adapter, "_client_info", return_value=client_info), \
+                        mock.patch(f"{module}.timed_download", return_value=(100.0, [])), \
+                        mock.patch(f"{module}.timed_upload", return_value=(20.0, [])):
+                        result = adapter.run(server, Settings())
+                    self.assertEqual(result.jitter, 1.5 if len(samples) > 1 else None)
+                    self.assertEqual(
+                        result.jitter_method,
+                        "http-probe-variation" if len(samples) > 1 else "not-supplied",
+                    )
+
+    def test_iperf3_tcp_jitter_requires_multiple_connection_samples(self):
+        adapter = Iperf3Adapter()
+        adapter._version = "3.21"
+        server = Server(provider="iperf3", name="Example", host="iperf.example.test", protocol="tcp")
+        payload = {"end": {"sum_received": {"bits_per_second": 10_000_000}}}
+        for samples in ([10.0], [10.0, 11.5]):
+            with self.subTest(samples=samples), \
+                mock.patch.object(adapter, "probe", return_value=ProbeResult(
+                    server=server, latency=10, jitter=1.5, samples=samples
+                )), mock.patch.object(adapter, "_run_direction", return_value=payload):
+                result = adapter.run(server, Settings())
+            self.assertEqual(result.jitter, 1.5 if len(samples) > 1 else None)
+            self.assertEqual(
+                result.jitter_method,
+                "tcp-connect-difference" if len(samples) > 1 else "not-supplied",
+            )
+
     def test_librespeed_keeps_provider_supplied_client_geo_metadata(self):
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(
@@ -1560,6 +1902,25 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(ip, "203.0.113.8")
         self.assertEqual(metadata["loc"], "33.7490,-84.3880")
         self.assertEqual(metadata["org"], "AS64500 Example ISP")
+        self.assertEqual(warnings, [])
+
+    def test_librespeed_uses_client_ip_from_raw_provider_metadata(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({
+            "rawIspInfo": {
+                "ip": "203.0.113.8",
+                "city": "Example City",
+                "asn": {"asn": "AS64500", "name": "Example ISP"},
+            }
+        }).encode()
+        server = Server(
+            provider="librespeed", name="Geo target", base_url="https://speed.example.test",
+            ip_path="backend/getIP.php",
+        )
+        with mock.patch("speedtest_core.providers.librespeed.open_request", return_value=response):
+            ip, metadata, warnings = LibreSpeedAdapter()._client_info(server, Settings())
+        self.assertEqual(ip, "203.0.113.8")
+        self.assertEqual(metadata["asn"]["name"], "Example ISP")
         self.assertEqual(warnings, [])
 
     def test_cloudflare_keeps_edge_trace_metadata(self):
@@ -1749,6 +2110,45 @@ class FakeAdapter:
         )
 
 
+class SelectionHistoryTests(unittest.TestCase):
+    def test_unreadable_history_is_reported_without_blocking_live_selection(self):
+        orchestrator = SpeedtestOrchestrator(Settings(), {})
+        with mock.patch("speedtest_core.orchestrator.read_log", side_effect=csv.Error("invalid CSV")):
+            providers, targets, warning = orchestrator._history_snapshot()
+        self.assertEqual((providers, targets), ({}, {}))
+        self.assertIn("Historical ranking is unavailable", warning)
+
+    def test_history_keeps_directions_separate_and_excludes_udp(self):
+        def row(provider, server_id, download, upload, protocol="TCP"):
+            return [
+                "2026-11-30T00:00:00+00:00", "", server_id, "Target", "",
+                download, upload, "5", "", provider, "", "", "",
+                json.dumps({"network": {"protocol": protocol}}),
+            ]
+
+        rows = [
+            row("ndt7", "mlab", "1900", "0"),
+            row("ndt7", "mlab", "", "10"),
+            row("ndt7", "mlab", "100", ""),
+            row("ndt7", "mlab", "nan", "100"),
+            row("iperf3", "server", "9000", "9000", "UDP"),
+            row("iperf3", "server", "500", "50", "TCP"),
+        ]
+        orchestrator = SpeedtestOrchestrator(Settings(), {})
+        with mock.patch("speedtest_core.orchestrator.read_log", return_value=rows):
+            providers, targets, warning = orchestrator._history_snapshot()
+
+        mlab = providers["ndt7"]
+        self.assertEqual(mlab["download"], 1000)
+        self.assertEqual(mlab["upload"], 5)
+        self.assertEqual(mlab["throughput"], 0)
+        self.assertEqual((mlab["runs"], mlab["downloadRuns"], mlab["uploadRuns"]), (3, 2, 2))
+        self.assertEqual(targets[("ndt7", "mlab")], mlab)
+        self.assertEqual(providers["iperf3"]["download"], 500)
+        self.assertEqual(providers["iperf3"]["upload"], 50)
+        self.assertIn("invalid historical measurements", warning)
+
+
 class SelectionTests(unittest.TestCase):
     def setUp(self):
         history = mock.patch.object(
@@ -1799,6 +2199,28 @@ class SelectionTests(unittest.TestCase):
             ping_samples=3,
             probe_workers=3,
         )
+
+    def test_iperf_server_list_requires_an_enabled_available_target(self):
+        settings = Settings(providers={"iperf3": True}, auto_refresh=False)
+        orchestrator = SpeedtestOrchestrator(settings, {"iperf3": FakeAdapter("iperf3", {}, [])})
+        self.assertEqual(orchestrator.list_servers("all"), [])
+        target = Server(
+            provider="iperf3", name="Example", uuid="server-1",
+            host="example.test", source="custom", enabled=False,
+        )
+        settings.servers = [target]
+        self.assertEqual(orchestrator.list_servers("all"), [])
+        target.enabled = True
+        target.available = False
+        self.assertEqual(orchestrator.list_servers("all"), [])
+        target.available = True
+        servers = orchestrator.list_servers("all")
+        self.assertEqual(len(servers), 1)
+        self.assertEqual(servers[0]["uuid"], "server-1")
+        self.assertTrue(servers[0]["enabled"])
+        self.assertTrue(servers[0]["available"])
+        settings.providers["iperf3"] = False
+        self.assertEqual(orchestrator.list_servers("all"), [])
 
     def test_auto_chooses_lowest_median_latency_across_providers(self):
         runs = []
@@ -1907,19 +2329,28 @@ class SelectionTests(unittest.TestCase):
         history = {
             "cloudflare": {
                 "throughput": 25.0,
-                "latency": 8.0,
+                "download": 25.0,
+                "upload": 25.0,
+                "downloadRuns": 5,
+                "uploadRuns": 5,
                 "runs": 5,
                 "timestamp": "2026-11-29",
             },
             "librespeed": {
                 "throughput": 900.0,
-                "latency": 9.0,
+                "download": 900.0,
+                "upload": 900.0,
+                "downloadRuns": 5,
+                "uploadRuns": 5,
                 "runs": 5,
                 "timestamp": "2026-11-29",
             },
             "ookla": {
                 "throughput": 400.0,
-                "latency": 30.0,
+                "download": 400.0,
+                "upload": 400.0,
+                "downloadRuns": 5,
+                "uploadRuns": 5,
                 "runs": 5,
                 "timestamp": "2026-11-29",
             },
@@ -1944,19 +2375,28 @@ class SelectionTests(unittest.TestCase):
         history = {
             "cloudflare": {
                 "throughput": 100.0,
-                "latency": 9.0,
+                "download": 100.0,
+                "upload": 100.0,
+                "downloadRuns": 5,
+                "uploadRuns": 5,
                 "runs": 5,
                 "timestamp": "2026-11-29",
             },
             "librespeed": {
                 "throughput": 200.0,
-                "latency": 9.0,
+                "download": 200.0,
+                "upload": 200.0,
+                "downloadRuns": 5,
+                "uploadRuns": 5,
                 "runs": 5,
                 "timestamp": "2026-11-29",
             },
             "ookla": {
                 "throughput": 1000.0,
-                "latency": 30.0,
+                "download": 1000.0,
+                "upload": 1000.0,
+                "downloadRuns": 5,
+                "uploadRuns": 5,
                 "runs": 5,
                 "timestamp": "2026-11-29",
             },
@@ -1969,6 +2409,124 @@ class SelectionTests(unittest.TestCase):
             server, selection, _ = orchestrator.select_best("auto")
         self.assertEqual(server.provider, "librespeed")
         self.assertEqual(selection["selectionFactors"]["historyRisk"], 0)
+
+    def test_adaptive_does_not_reward_the_only_provider_with_history(self):
+        orchestrator = SpeedtestOrchestrator(self.configured_settings(), {})
+        mlab = ProbeResult(
+            Server(provider="ndt7", name="M-Lab", server_id="mlab"),
+            latency=4.72, jitter=0.68, samples=[4.0, 4.72, 5.0], score=4.89,
+        )
+        ookla = ProbeResult(
+            Server(provider="ookla", name="Ookla", server_id="ookla"),
+            latency=2.09, jitter=0.43, samples=[1.8, 2.09, 2.3], score=2.2,
+        )
+        outlier = ProbeResult(
+            Server(provider="librespeed", name="Slow", server_id="slow"),
+            latency=692.7, jitter=109.19, samples=[500, 692.7, 800], score=720,
+        )
+        history = {
+            "ndt7": {
+                "download": 1766.4, "upload": 15.2, "throughput": 162.05,
+                "runs": 2, "downloadRuns": 2, "uploadRuns": 2,
+            },
+        }
+        with mock.patch.object(orchestrator, "_history_snapshot", return_value=(history, {}, "")):
+            ranked = orchestrator._rank_probes([mlab, ookla, outlier])
+        self.assertIs(ranked[0], ookla)
+        self.assertEqual(mlab.selection_factors["historyUploadMbps"], 15.2)
+        self.assertEqual(mlab.selection_factors["historySource"], "provider")
+        self.assertIsNone(ookla.selection_factors["historyUploadMbps"])
+        self.assertEqual(ookla.selection_factors["historySource"], "none")
+
+    def test_adaptive_scores_download_and_upload_independently(self):
+        orchestrator = SpeedtestOrchestrator(self.configured_settings(), {})
+        slow_upload = ProbeResult(
+            Server(provider="ndt7", name="M-Lab", server_id="mlab"),
+            latency=5, jitter=1, samples=[4, 5, 6], score=5.25,
+        )
+        balanced = ProbeResult(
+            Server(provider="ookla", name="Ookla", server_id="ookla"),
+            latency=5, jitter=1, samples=[4, 5, 6], score=5.25,
+        )
+        history = {
+            "ndt7": {
+                "download": 1900, "upload": 0, "throughput": 0,
+                "runs": 5, "downloadRuns": 5, "uploadRuns": 5,
+            },
+            "ookla": {
+                "download": 1900, "upload": 950, "throughput": 1343.5,
+                "runs": 5, "downloadRuns": 5, "uploadRuns": 5,
+            },
+        }
+        with mock.patch.object(orchestrator, "_history_snapshot", return_value=(history, {}, "")):
+            ranked = orchestrator._rank_probes([slow_upload, balanced])
+        self.assertIs(ranked[0], balanced)
+        self.assertEqual(slow_upload.selection_factors["historyDownloadRisk"], 0)
+        self.assertEqual(slow_upload.selection_factors["historyUploadRisk"], 1)
+        self.assertAlmostEqual(slow_upload.selection_score - balanced.selection_score, 0.125)
+
+    def test_target_history_is_not_filled_with_another_target_upload(self):
+        orchestrator = SpeedtestOrchestrator(self.configured_settings(), {})
+        probe = ProbeResult(
+            Server(provider="librespeed", name="Target", server_id="target"),
+            latency=5, jitter=1, samples=[4, 5, 6], score=5.25,
+        )
+        provider_history = {
+            "librespeed": {
+                "download": 900, "upload": 500, "throughput": 670,
+                "runs": 5, "downloadRuns": 5, "uploadRuns": 5,
+            },
+        }
+        target_history = {
+            ("librespeed", "target"): {
+                "download": 100, "upload": None, "throughput": None,
+                "runs": 2, "downloadRuns": 2, "uploadRuns": 0,
+            },
+        }
+        with mock.patch.object(
+            orchestrator, "_history_snapshot", return_value=(provider_history, target_history, "")
+        ):
+            orchestrator._rank_probes([probe])
+        self.assertEqual(probe.selection_factors["historySource"], "target")
+        self.assertEqual(probe.selection_factors["historyDownloadMbps"], 100)
+        self.assertIsNone(probe.selection_factors["historyUploadMbps"])
+        self.assertEqual(probe.selection_factors["historyUploadConfidence"], 0)
+
+    def test_extreme_probe_does_not_erase_normal_latency_differences(self):
+        orchestrator = SpeedtestOrchestrator(self.configured_settings(), {})
+
+        def probe(name, latency):
+            return ProbeResult(
+                Server(provider="librespeed", name=name, server_id=name),
+                latency=latency, jitter=1, samples=[latency, latency, latency],
+                score=latency + 0.25,
+            )
+
+        first, second = probe("first", 2), probe("second", 4)
+        orchestrator._rank_probes([first, second])
+        original_difference = second.selection_score - first.selection_score
+        outlier = probe("outlier", 700)
+        orchestrator._rank_probes([first, second, outlier])
+        self.assertGreater(second.selection_score - first.selection_score, 0.09)
+        self.assertAlmostEqual(second.selection_score - first.selection_score, original_difference, delta=0.02)
+        self.assertGreater(outlier.selection_score, second.selection_score)
+
+    def test_udp_target_does_not_inherit_tcp_throughput_history(self):
+        orchestrator = SpeedtestOrchestrator(self.configured_settings(), {})
+        probe = ProbeResult(
+            Server(provider="iperf3", name="UDP", server_id="one", protocol="udp"),
+            latency=5, jitter=1, samples=[4, 5, 6], score=5.25,
+        )
+        history = {
+            "iperf3": {
+                "download": 1000, "upload": 500, "throughput": 707,
+                "runs": 5, "downloadRuns": 5, "uploadRuns": 5,
+            },
+        }
+        with mock.patch.object(orchestrator, "_history_snapshot", return_value=(history, {}, "")):
+            orchestrator._rank_probes([probe])
+        self.assertEqual(probe.selection_factors["historySource"], "none")
+        self.assertIsNone(probe.selection_factors["historyDownloadMbps"])
 
     def test_latency_mode_does_not_read_history(self):
         settings = self.configured_settings()
@@ -2255,6 +2813,33 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("activeServers", iperf3)
         self.assertIn("configuredServers", iperf3)
 
+    def test_about_reports_installed_clients_without_provider_consent(self):
+        ookla = OoklaAdapter()
+        ookla._client_cache = {
+            "id": "official",
+            "version": (
+                "Speedtest by Ookla 1.2.0 (build) FreeBSD "
+                "The official command line client"
+            ),
+            "official": True,
+        }
+        settings = Settings()
+        about = SpeedtestOrchestrator(
+            settings,
+            {"ookla": ookla, "ndt7": Ndt7Adapter()},
+        ).about()
+        components = {
+            item["providerId"]: item
+            for item in about["dependencies"]
+            if item.get("providerId")
+        }
+        self.assertFalse(components["ookla"]["enabled"])
+        self.assertEqual(components["ookla"]["version"], "Speedtest by Ookla 1.2.0")
+        self.assertFalse(components["ndt7"]["enabled"])
+        self.assertEqual(
+            components["ndt7"]["version"], "Built-in NDT7 TLS/WebSocket client"
+        )
+
     def test_orchestrator_records_live_progress_for_ui_polling(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "progress.json"
@@ -2461,6 +3046,18 @@ class HistoryTests(unittest.TestCase):
             self.assertFalse(payload["active"])
             self.assertEqual(payload["phase"], "complete")
             self.assertEqual(payload["result"]["samples"][0]["direction"], "download")
+
+    def test_progress_clears_jitter_before_a_retried_transfer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "progress.json"
+            reporter = ProgressReporter(str(path))
+            reporter.start("ookla", "first")
+            reporter.update("measuring-latency", "Measuring", jitter=7.5)
+            self.assertEqual(reporter.state["jitter"], 7.5)
+            reporter.update("preparing-transfer", "Retrying", provider="ndt7", target="second")
+            with mock.patch.dict(os.environ, {"OPNSENSE_SPEEDTEST_PROGRESS": str(path)}):
+                payload = read_progress()
+            self.assertNotIn("jitter", payload)
 
 
 if __name__ == "__main__":

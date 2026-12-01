@@ -109,15 +109,34 @@ class ShaperController extends ApiMutableModelControllerBase
      */
     public function setAction()
     {
+        return $this->saveSettings(false);
+    }
+
+    /**
+     * Save a UI change and synchronize the affected cron tasks in the same request.
+     */
+    public function autosaveAction()
+    {
+        return $this->saveSettings(true);
+    }
+
+    private function saveSettings(bool $applySchedule)
+    {
         $result = parent::setAction();
         $posted = $this->request->getPost(static::$internalModelName);
-        if (($result['result'] ?? '') == 'saved' && isset($posted['shaper']['enabled'])) {
-            if (!$this->syncCron(['speedtest setshaper'])) {
+        $fields = is_array($posted) && is_array($posted['shaper'] ?? null) ? $posted['shaper'] : [];
+        if (($result['result'] ?? '') === 'saved') {
+            $scheduleChanged = $applySchedule &&
+                count(array_intersect(array_keys($fields), ['schedule', 'frequency', 'offset'])) > 0;
+            $commands = $scheduleChanged
+                ? array_keys(self::CRON_JOBS)
+                : (array_key_exists('enabled', $fields) ? ['speedtest setshaper'] : []);
+            if ($commands && !$this->syncCron($commands)) {
                 return [
                     'result' => 'error',
-                    'message' => gettext(
-                        'The setting was saved, but the traffic shaper cron task could not be updated.'
-                    ),
+                    'message' => $scheduleChanged
+                        ? gettext('The settings were saved, but the schedule could not be updated.')
+                        : gettext('The setting was saved, but the traffic shaper cron task could not be updated.'),
                 ];
             }
         }
@@ -176,7 +195,7 @@ class ShaperController extends ApiMutableModelControllerBase
      * a task is created the first time its setting is enabled; afterwards its enabled
      * flag follows the setting and its time follows frequency and offset
      */
-    private function syncCron($commands)
+    protected function syncCron($commands)
     {
         $config = Config::getInstance();
         $restart = false;
@@ -187,6 +206,7 @@ class ShaperController extends ApiMutableModelControllerBase
             $times = $this->cronTimes($settings);
             $cron = new Cron();
             $changed = false;
+            $hasJobs = false;
             foreach (array_intersect_key(self::CRON_JOBS, array_flip($commands)) as $command => [$setting, $description]) {
                 $enabled = (string)$settings->$setting == '1' ? '1' : '0';
                 [$minutes, $hours] = $times[$command];
@@ -219,6 +239,7 @@ class ShaperController extends ApiMutableModelControllerBase
                     ));
                     $changed = true;
                 }
+                $hasJobs = true;
                 foreach (['enabled' => $enabled, 'minutes' => $minutes, 'hours' => $hours] as $field => $value) {
                     if ((string)$job->$field != $value) {
                         $job->$field = $value;
@@ -227,19 +248,21 @@ class ShaperController extends ApiMutableModelControllerBase
                 }
             }
             if (!$changed) {
-                return true;
+                // Retry a restart that may have failed after the cron configuration was saved.
+                $restart = $hasJobs;
+            } else {
+                if ($cron->performValidation()->count() > 0) {
+                    return false;
+                }
+                $cron->serializeToConfig();
+                $config->save();
+                $restart = true;
             }
-            if ($cron->performValidation()->count() > 0) {
-                return false;
-            }
-            $cron->serializeToConfig();
-            $config->save();
-            $restart = true;
         } finally {
             $config->unlock();
         }
-        if ($restart) {
-            (new Backend())->configdRun('cron restart');
+        if ($restart && trim((new Backend())->configdRun('cron restart')) !== 'OK') {
+            return false;
         }
         return true;
     }

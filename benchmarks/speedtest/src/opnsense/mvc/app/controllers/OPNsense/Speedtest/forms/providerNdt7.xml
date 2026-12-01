@@ -9,6 +9,6 @@
         <id>speedtest.ndt7LocateUrl</id>
         <label>Locate API URL</label>
         <type>text</type>
-        <help>M-Lab Locate v2 endpoint for public NDT7 targets. Short-lived access tokens are never stored.</help>
+        <help>HTTP(S) M-Lab Locate v2 endpoint without credentials or a fragment. A query is allowed; leave blank to use the official endpoint. Short-lived access tokens are never stored.</help>
     </field>
 </form>

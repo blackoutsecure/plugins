@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import csv
 import json
 import math
 import os
@@ -143,8 +144,16 @@ class SpeedtestOrchestrator:
             adapter = self.adapters[provider_id]
             dependency = status.get("dependency") or {}
             version = status.get("message", "")
-            if provider_id == "ookla" and status.get("available"):
-                version = adapter.client()["version"]
+            if provider_id == "ookla":
+                if dependency.get("available"):
+                    client = adapter.client()
+                    match = re.search(r"\b\d+\.\d+(?:\.\d+)+\b", client["version"])
+                    name = "Speedtest by Ookla" if client["official"] else "speedtest-cli"
+                    version = f"{name} {match.group(0)}" if match else client["version"]
+                else:
+                    version = "Native CLI not detected or could not start"
+            elif provider_id == "ndt7":
+                version = "Built-in NDT7 TLS/WebSocket client"
             role_parts = [
                 value
                 for value in (
@@ -502,59 +511,75 @@ class SpeedtestOrchestrator:
         return results
 
     @staticmethod
-    def _history_throughput(row: List) -> float:
-        download = max(0.0, float(row[5] or 0))
-        upload = max(0.0, float(row[6] or 0))
-        if download <= 0 or upload <= 0:
-            return max(download, upload)
-        return math.sqrt(download * upload)
+    def _history_reading(value):
+        if value is None or value == "":
+            return None
+        reading = float(value)
+        if not math.isfinite(reading) or reading < 0:
+            raise ValueError("Invalid historical throughput")
+        return reading
 
     def _history_snapshot(self):
         provider_values = {}
         target_values = {}
         warning = ""
+        invalid_history = False
         try:
             rows = read_log(250)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, csv.Error) as exc:
             rows = []
             warning = f"Historical ranking is unavailable: {exc}"
         for row in rows:
             try:
                 provider = str(row[9] or "")
                 server_id = str(row[2] or row[3] or "")
-                throughput = self._history_throughput(row)
-                latency = max(0.0, float(row[7] or 0))
                 timestamp = str(row[0] or "")
-                if not provider or throughput <= 0:
+                if provider == "iperf3":
+                    details = json.loads(row[13]) if len(row) > 13 and row[13] else {}
+                    network = details.get("network", {}) if isinstance(details, dict) else {}
+                    if not isinstance(network, dict) or str(network.get("protocol", "")).lower() != "tcp":
+                        continue
+                download = self._history_reading(row[5])
+                upload = self._history_reading(row[6])
+                if not provider or (download is None and upload is None):
                     continue
                 sample = {
-                    "throughput": throughput,
-                    "latency": latency,
+                    "download": download,
+                    "upload": upload,
+                    "throughput": (
+                        math.sqrt(download) * math.sqrt(upload)
+                        if download is not None and upload is not None
+                        else None
+                    ),
                     "timestamp": timestamp,
                 }
                 provider_values.setdefault(provider, []).append(sample)
                 target_values.setdefault((provider, server_id), []).append(sample)
             except (IndexError, TypeError, ValueError, OverflowError):
+                invalid_history = True
                 continue
 
         def summarize(groups):
             result = {}
             for key, samples in groups.items():
                 recent = samples[:20]
-                result[key] = {
-                    "throughput": statistics.median(
-                        sample["throughput"] for sample in recent
-                    ),
-                    "latency": statistics.median(
-                        sample["latency"]
-                        for sample in recent
-                        if sample["latency"] > 0
-                    ) if any(sample["latency"] > 0 for sample in recent) else 0.0,
+                summary = {
                     "runs": len(recent),
                     "timestamp": recent[0]["timestamp"],
                 }
+                for direction in ("download", "upload", "throughput"):
+                    values = [
+                        sample[direction]
+                        for sample in recent
+                        if sample[direction] is not None
+                    ]
+                    summary[direction] = statistics.median(values) if values else None
+                    summary[direction + "Runs"] = len(values)
+                result[key] = summary
             return result
 
+        if invalid_history and not warning:
+            warning = "Some invalid historical measurements were omitted from adaptive ranking."
         return summarize(provider_values), summarize(target_values), warning
 
     @staticmethod
@@ -562,6 +587,10 @@ class SpeedtestOrchestrator:
         if maximum <= 0:
             return 0.0
         return max(0.0, min(1.0, value / maximum))
+
+    @staticmethod
+    def _relative_risk(value: float, midpoint: float) -> float:
+        return value / (value + midpoint) if value > 0 and midpoint > 0 else 0.0
 
     def _rank_probes(self, probes: List[ProbeResult]) -> List[ProbeResult]:
         successful = [probe for probe in probes if probe.succeeded]
@@ -573,32 +602,69 @@ class SpeedtestOrchestrator:
             provider_history, target_history, history_warning = {}, {}, ""
         history_for_probe = {}
         for probe in successful:
-            history_for_probe[id(probe)] = target_history.get(
-                (probe.server.provider, probe.server.server_id)
-            ) or provider_history.get(probe.server.provider)
-        max_latency = max(probe.latency for probe in successful) or 1.0
-        max_jitter = max(probe.jitter for probe in successful)
-        observed_history = [
-            values["throughput"]
-            for values in history_for_probe.values()
-            if values and values["throughput"] > 0
+            server = probe.server
+            target = target_history.get(
+                (server.provider, server.server_id or server.selection_name)
+            )
+            provider = provider_history.get(server.provider)
+            if server.provider == "iperf3" and server.protocol.lower() == "udp":
+                history_for_probe[id(probe)] = (None, "none")
+            elif target:
+                history_for_probe[id(probe)] = (target, "target")
+            elif provider:
+                history_for_probe[id(probe)] = (provider, "provider")
+            else:
+                history_for_probe[id(probe)] = (None, "none")
+        latencies = [probe.latency for probe in successful if probe.latency > 0]
+        jitters = [
+            probe.jitter
+            for probe in successful
+            if len(probe.samples) > 1 and probe.jitter > 0
         ]
-        max_throughput = max(
-            observed_history,
+        latency_midpoint = statistics.median(latencies) if latencies else 0.0
+        jitter_midpoint = statistics.median(jitters) if jitters else 0.0
+        jitter_floor = min(
+            (
+                self._relative_risk(probe.jitter, jitter_midpoint)
+                for probe in successful
+                if len(probe.samples) > 1
+            ),
             default=0.0,
         )
-        for probe in successful:
-            history = history_for_probe[id(probe)]
-            history_runs = history["runs"] if history else 0
-            history_throughput = history["throughput"] if history else 0.0
-            latency_risk = self._normalized(probe.latency, max_latency)
-            jitter_risk = self._normalized(probe.jitter, max_jitter)
-            throughput_risk = (
-                1.0 - self._normalized(history_throughput, max_throughput)
-                if max_throughput > 0 and history_throughput > 0
-                else 0.5
+        maximums = {}
+        for direction in ("download", "upload"):
+            maximums[direction] = max(
+                (
+                    history[direction]
+                    for history, _ in history_for_probe.values()
+                    if history and history.get(direction) is not None
+                ),
+                default=0.0,
             )
-            confidence = min(1.0, history_runs / 5.0)
+        for probe in successful:
+            history, history_source = history_for_probe[id(probe)]
+            history_runs = history["runs"] if history else 0
+            latency_risk = self._relative_risk(probe.latency, latency_midpoint)
+            jitter_available = len(probe.samples) > 1
+            jitter_risk = (
+                self._relative_risk(probe.jitter, jitter_midpoint)
+                if jitter_available else jitter_floor
+            )
+            history_factors = {}
+            for direction in ("download", "upload"):
+                value = history.get(direction) if history else None
+                runs = history.get(direction + "Runs", 0) if history else 0
+                risk = (
+                    1.0 - self._normalized(value, maximums[direction])
+                    if value is not None and maximums[direction] > 0
+                    else 0.0
+                )
+                history_factors[direction] = {
+                    "value": value,
+                    "runs": runs,
+                    "risk": risk,
+                    "confidence": min(1.0, runs / 5.0),
+                }
             if self.settings.selection_mode != "adaptive":
                 selection_score = probe.latency + probe.jitter * 0.25
                 weights = {"latency": 1.0, "jitter": 0.25}
@@ -607,19 +673,33 @@ class SpeedtestOrchestrator:
                 selection_score = (
                     latency_risk * weights["latency"]
                     + jitter_risk * weights["jitter"]
-                    + (throughput_risk * confidence + 0.5 * (1.0 - confidence))
-                    * weights["history"]
+                    + weights["history"] * sum(
+                        factor["risk"] * factor["confidence"]
+                        for factor in history_factors.values()
+                    ) / 2.0
                 )
             probe.selection_score = selection_score
+            download = history_factors["download"]
+            upload = history_factors["upload"]
+            throughput = history.get("throughput") if history else None
             probe.selection_factors = {
                 "mode": self.settings.selection_mode,
                 "rawScore": round(probe.score, 3),
                 "latencyRisk": round(latency_risk, 4),
-                "jitterRisk": round(jitter_risk, 4),
-                "historyRisk": round(throughput_risk, 4),
+                "jitterRisk": round(jitter_risk, 4) if jitter_available else None,
+                "historyRisk": round((download["risk"] + upload["risk"]) / 2.0, 4),
                 "historyRuns": history_runs,
-                "historyThroughputMbps": round(history_throughput, 2),
-                "historyConfidence": round(confidence, 4),
+                "historyThroughputMbps": round(throughput, 2) if throughput is not None else None,
+                "historyConfidence": round(min(1.0, history_runs / 5.0), 4),
+                "historySource": history_source,
+                "historyDownloadMbps": round(download["value"], 2) if download["value"] is not None else None,
+                "historyUploadMbps": round(upload["value"], 2) if upload["value"] is not None else None,
+                "historyDownloadRuns": download["runs"],
+                "historyUploadRuns": upload["runs"],
+                "historyDownloadRisk": round(download["risk"], 4) if download["value"] is not None else None,
+                "historyUploadRisk": round(upload["risk"], 4) if upload["value"] is not None else None,
+                "historyDownloadConfidence": round(download["confidence"], 4),
+                "historyUploadConfidence": round(upload["confidence"], 4),
                 "weights": weights,
                 "warning": history_warning,
             }

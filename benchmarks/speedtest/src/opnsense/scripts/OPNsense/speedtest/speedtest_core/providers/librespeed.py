@@ -148,9 +148,11 @@ class LibreSpeedAdapter(ProviderAdapter):
             try:
                 payload = json.loads(text)
                 if isinstance(payload, dict):
-                    client_ip = str(payload.get("processedString") or payload.get("ip") or "")
                     raw = payload.get("rawIspInfo")
                     metadata = dict(raw) if isinstance(raw, dict) else {}
+                    client_ip = str(
+                        payload.get("processedString") or payload.get("ip") or metadata.get("ip") or ""
+                    )
                     processed = str(payload.get("processedString") or "")
                     parsed_ip = client_ip.split(" - ", 1)[0].strip()
                     if parsed_ip:
@@ -196,13 +198,15 @@ class LibreSpeedAdapter(ProviderAdapter):
             server.source == "public",
         )
         client_ip, client_metadata, client_warnings = self._client_info(server, settings)
+        has_jitter = len(probe.samples) > 1
         return SpeedResult(
             provider="librespeed",
             timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             client_ip=client_ip,
             server=server,
             latency=probe.latency,
-            jitter=probe.jitter,
+            jitter=probe.jitter if has_jitter else None,
+            jitter_method="http-probe-variation" if has_jitter else "not-supplied",
             download=download,
             upload=upload,
             engine="standard-library",

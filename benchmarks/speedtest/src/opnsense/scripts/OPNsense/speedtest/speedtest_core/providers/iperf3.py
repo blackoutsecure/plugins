@@ -37,7 +37,7 @@ class Iperf3Adapter(ProviderAdapter):
         "source": "https://github.com/esnet/iperf",
         "privacy": "https://github.com/esnet/iperf",
         "terms": "https://software.es.net/iperf/invoking.html",
-        "license": "BSD-3-Clause",
+        "license": "BSD-3-Clause with additional provisions; see upstream LICENSE",
         "discovery": "Operator-managed only; no official public catalog",
         "data": (
             "The configured iperf3 server sees the OPNsense client connection and "
@@ -302,6 +302,12 @@ class Iperf3Adapter(ProviderAdapter):
             for value in (download_jitter, upload_jitter)
             if value is not None
         ]
+        if udp:
+            jitter = statistics.mean(jitter_values) if jitter_values else None
+            jitter_method = "iperf3-udp" if jitter is not None else "not-supplied"
+        else:
+            jitter = probe.jitter if len(probe.samples) > 1 else None
+            jitter_method = "tcp-connect-difference" if jitter is not None else "not-supplied"
         packet_loss = max(losses) if udp and losses else None
         warnings = [
             "UDP mode reports loss and throughput at the configured offered "
@@ -313,19 +319,13 @@ class Iperf3Adapter(ProviderAdapter):
             client_ip="",
             server=server,
             latency=probe.latency,
-            jitter=(
-                statistics.mean(jitter_values)
-                if udp and jitter_values
-                else None
-                if udp
-                else probe.jitter
-            ),
+            jitter=jitter,
             packet_loss=packet_loss,
             packet_loss_method="iperf3-udp" if udp and packet_loss is not None else "",
             download=self._throughput(download_payload),
             upload=self._throughput(upload_payload),
             latency_method="tcp-connect",
-            jitter_method="iperf3-udp" if udp else "tcp-connect-difference",
+            jitter_method=jitter_method,
             engine="iperf3",
             warnings=warnings,
             server_metadata={

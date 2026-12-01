@@ -12,8 +12,8 @@ from .models import PROVIDER_LABELS, Server
 
 
 DEFAULT_CONFIG_PATH = "/conf/config.xml"
-DEFAULT_PROVIDER = "ookla"
-DEFAULT_SELECTION_MODE = "preferred"
+DEFAULT_PROVIDER = "librespeed"
+DEFAULT_SELECTION_MODE = "adaptive"
 DEFAULT_LIBRESPEED_LIST_URL = "https://librespeed.org/backend-servers/servers.json"
 DEFAULT_CLOUDFLARE_BASE_URL = "https://speed.cloudflare.com"
 DEFAULT_NDT7_LOCATE_URL = (

@@ -9,6 +9,6 @@
         <id>speedtest.cloudflareBaseUrl</id>
         <label>Edge endpoint</label>
         <type>text</type>
-        <help>Cloudflare-compatible speed endpoint origin. Provider URLs and payloads are fetched at run time.</help>
+        <help>HTTP(S) endpoint without credentials, a query, or a fragment. Leave blank to use the official endpoint.</help>
     </field>
 </form>

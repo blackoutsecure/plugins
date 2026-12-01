@@ -9,6 +9,6 @@
         <id>speedtest.librespeedListUrl</id>
         <label>Public catalog URL</label>
         <type>text</type>
-        <help>Official JSON source used to refresh public LibreSpeed targets.</help>
+        <help>HTTP(S) JSON source without credentials or a fragment. A query is allowed; leave blank to use the official source.</help>
     </field>
 </form>

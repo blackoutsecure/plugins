@@ -40,18 +40,18 @@ class OoklaAdapter(ProviderAdapter):
         "source": "https://www.speedtest.net/apps/cli",
         "privacy": "https://www.speedtest.net/about/privacy",
         "terms": "https://www.speedtest.net/about/eula",
-        "license": "Proprietary personal-use EULA; network-device use is restricted",
+        "license": "Proprietary personal-use EULA; prohibits use on routers and other non-personal devices",
         "discovery": "Official CLI public targets or configured numeric server IDs",
         "data": (
             "Ookla receives the external IP, ISP/device/connection metadata, "
-            "selected server, throughput, latency, jitter, packet loss when "
-            "available, and the shareable result."
+            "selected server, throughput, latency, and any supplied jitter, "
+            "packet loss, or shareable result."
         ),
         "trust": (
             "Long-established commercial service and official client; public "
             "measurement service with proprietary protocol. Ookla may license "
             "aggregated data and conditionally provide full IP data, and the "
-            "CLI EULA limits use on routers/non-personal devices."
+            "CLI EULA prohibits use on routers and other non-personal devices."
         ),
     }
 
@@ -106,7 +106,10 @@ class OoklaAdapter(ProviderAdapter):
             if not isinstance(ping, dict):
                 return
             latency = self._finite_float(ping.get("latency")) or 0.0
-            jitter = self._finite_float(ping.get("jitter")) or 0.0
+            raw_jitter = ping.get("jitter")
+            jitter = None if isinstance(raw_jitter, bool) else self._finite_float(raw_jitter)
+            if jitter is not None and jitter < 0:
+                jitter = None
             fraction = max(
                 0.0,
                 min(1.0, self._finite_float(ping.get("progress")) or 0.0),
@@ -119,7 +122,7 @@ class OoklaAdapter(ProviderAdapter):
                 target=server.selection_name,
                 direction="latency",
                 latency=round(latency, 2),
-                jitter=round(jitter, 2),
+                jitter=round(jitter, 2) if jitter is not None else None,
             )
             return
 
@@ -257,6 +260,9 @@ class OoklaAdapter(ProviderAdapter):
         try:
             client = self.client()
             version_match = re.search(r"\b(\d+\.\d+(?:\.\d+)+(?:\.\d+)*)", client["version"])
+            capabilities = list(self.capabilities)
+            if not client["official"]:
+                capabilities.remove("jitter")
             return self.with_dependency_status(
                 {
                     "id": self.provider_id,
@@ -277,7 +283,7 @@ class OoklaAdapter(ProviderAdapter):
                     "consented": consented,
                     "supportsCustomServers": True,
                     "supportsPublicDiscovery": True,
-                    "capabilities": list(self.capabilities),
+                    "capabilities": capabilities,
                     "website": "https://www.speedtest.net/",
                     "protocol": "Native CLI",
                 }
@@ -537,6 +543,12 @@ class OoklaAdapter(ProviderAdapter):
             result_data = payload.get("result", {})
             interface = payload.get("interface", {})
             server_payload = payload.get("server", {})
+            raw_jitter = ping.get("jitter")
+            jitter = None if isinstance(raw_jitter, bool) else self._finite_float(raw_jitter)
+            warnings = []
+            if raw_jitter is not None and (jitter is None or jitter < 0):
+                warnings.append("The native measurement CLI reported an invalid jitter value.")
+                jitter = None
             packet_loss = payload.get("packetLoss")
             if packet_loss is not None:
                 try:
@@ -593,7 +605,8 @@ class OoklaAdapter(ProviderAdapter):
                 client_ip=str(interface.get("externalIp", "")),
                 server=resolved,
                 latency=float(ping.get("latency", 0)),
-                jitter=float(ping.get("jitter", 0)),
+                jitter=jitter,
+                jitter_method="provider" if jitter is not None else "not-supplied",
                 packet_loss=packet_loss,
                 packet_loss_method="provider" if packet_loss is not None else "",
                 download=download,
@@ -601,6 +614,7 @@ class OoklaAdapter(ProviderAdapter):
                 link=str(result_data.get("url", "")),
                 server_id_output=server_payload.get("id", server.server_id),
                 engine="native-cli",
+                warnings=warnings,
                 client_metadata={key: value for key, value in client_metadata.items() if value not in (None, "")},
                 server_metadata=server_metadata,
                 network_metadata={
@@ -653,6 +667,8 @@ class OoklaAdapter(ProviderAdapter):
             client_ip=str(payload.get("client", {}).get("ip", "")),
             server=resolved,
             latency=float(payload.get("ping", 0)),
+            jitter=None,
+            jitter_method="not-supplied",
             packet_loss=legacy_packet_loss,
             packet_loss_method="provider" if legacy_packet_loss is not None else "",
             download=float(payload.get("download", 0)) / 1_000_000.0,

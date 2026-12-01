@@ -32,7 +32,7 @@
             <Required>Y</Required>
         </iperf3Enabled>
         <defaultProvider type="OptionField">
-            <default>ookla</default>
+            <default>librespeed</default>
             <Required>Y</Required>
             <OptionValues>
                 <ookla>Speedtest.net (Ookla)</ookla>
@@ -43,7 +43,7 @@
             </OptionValues>
         </defaultProvider>
         <selectionMode type="OptionField">
-            <default>preferred</default>
+            <default>adaptive</default>
             <Required>Y</Required>
             <OptionValues>
                 <preferred>Default network first</preferred>

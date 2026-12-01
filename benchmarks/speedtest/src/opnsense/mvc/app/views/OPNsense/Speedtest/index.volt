@@ -5,6 +5,32 @@
 #}
 
 <style>
+    .bootstrap-dialog.opn-provider-consent-dialog .modal-header {
+        background-color: #f0ad4e;
+    }
+    .bootstrap-dialog.opn-provider-consent-dialog .bootstrap-dialog-title {
+        color: #3e2100;
+    }
+    .opn-provider-consent .alert-warning {
+        background-color: #fff3d4;
+        border-color: #d6aa59;
+        color: #603900;
+    }
+    .opn-provider-consent .help-block {
+        color: inherit;
+    }
+    .bootstrap-dialog.opn-provider-consent-dialog .modal-footer .btn-primary {
+        color: #fff;
+        background-color: #c03e14;
+        border-color: #a53410;
+    }
+    .bootstrap-dialog.opn-provider-consent-dialog .modal-footer .btn-primary:hover,
+    .bootstrap-dialog.opn-provider-consent-dialog .modal-footer .btn-primary:focus,
+    .bootstrap-dialog.opn-provider-consent-dialog .modal-footer .btn-primary:active {
+        color: #fff;
+        background-color: #982f0f;
+        border-color: #86280c;
+    }
     .opn-speedtest {
         --opn-speedtest-orange: #C03E14;
         --opn-speedtest-green: #5cb85c;
@@ -73,6 +99,11 @@
     .opn-speedtest-controls {
         padding: 1rem;
     }
+    #speedtest-error.alert-danger {
+        color: #fff;
+        background-color: #8f2626;
+        border-color: #b94a48;
+    }
     .opn-provider-table {
         margin-bottom: 0.55rem;
     }
@@ -83,9 +114,12 @@
     .opn-provider-table .provider-name {
         min-width: 10rem;
     }
-    .opn-provider-table .provider-name strong,
+    .opn-provider-table .provider-name > a,
     .opn-provider-table .provider-name small {
         display: block;
+    }
+    .opn-provider-table .provider-name > a {
+        font-weight: 600;
     }
     .opn-provider-table .provider-name small {
         margin-top: 0.15rem;
@@ -108,30 +142,6 @@
     }
     .opn-provider-switch input {
         margin: 0;
-    }
-    .opn-provider-facts {
-        max-width: 36rem;
-    }
-    .opn-provider-facts summary {
-        cursor: pointer;
-        color: inherit;
-        opacity: 0.78;
-    }
-    .opn-provider-facts dl {
-        display: grid;
-        grid-template-columns: 7rem minmax(0, 1fr);
-        gap: 0.25rem 0.65rem;
-        margin: 0.55rem 0 0;
-    }
-    .opn-provider-facts dt,
-    .opn-provider-facts dd {
-        margin: 0;
-    }
-    .opn-provider-facts dt {
-        opacity: 0.68;
-    }
-    .opn-provider-facts dd {
-        overflow-wrap: anywhere;
     }
     .opn-phase-track {
         display: grid;
@@ -183,6 +193,7 @@
         grid-template-columns: minmax(0, 1.25fr) minmax(24rem, 0.75fr);
         gap: 0 2rem;
         min-width: 0;
+        scroll-margin-top: 1rem;
         padding: 1.25rem;
         border-bottom: 1px solid var(--opn-speedtest-rule);
     }
@@ -215,6 +226,15 @@
     .opn-provider-links a {
         white-space: nowrap;
     }
+    .opn-provider-capabilities {
+        margin: 0.5rem 0;
+    }
+    .opn-provider-capabilities > summary {
+        width: fit-content;
+    }
+    .opn-provider-capabilities > div {
+        margin-top: 0.4rem;
+    }
     .opn-provider-consent-status:empty {
         display: none;
     }
@@ -222,11 +242,41 @@
         margin-right: 0;
         margin-left: 0;
     }
-    .opn-provider-save {
+    .opn-provider-reset {
         margin-top: 0.75rem;
+    }
+    .opn-autosave-status {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 0.75rem;
+        margin: 0.65rem 0;
+    }
+    .opn-autosave-status .help-block {
+        margin: 0;
     }
     .opn-provider-feedback {
         margin-top: 0.75rem;
+    }
+    .opn-provider-feedback.alert-info {
+        color: #16445c;
+        background-color: #e7f4fb;
+        border-color: #9dc9df;
+    }
+    .opn-provider-feedback.alert-success {
+        color: #1a4c26;
+        background-color: #e6f4e8;
+        border-color: #a7cfad;
+    }
+    .opn-provider-feedback.alert-warning {
+        color: #603900;
+        background-color: #fff3d4;
+        border-color: #d6aa59;
+    }
+    .opn-provider-feedback.alert-danger {
+        color: #7b2424;
+        background-color: #fcebea;
+        border-color: #e2a5a2;
     }
     .opn-settings-surface {
         padding: 0 1rem 1rem;
@@ -298,6 +348,13 @@
         display: inline-block;
         margin-top: 0.2rem;
     }
+    .help-block.opn-field-validation {
+        color: inherit;
+        font-weight: 600;
+    }
+    .form-control.opn-integer-input {
+        width: 100%;
+    }
     .opn-overview-primary {
         display: flex;
         align-items: center;
@@ -356,6 +413,19 @@
         stroke-linecap: round;
         stroke-linejoin: round;
     }
+    .opn-live-chart-container {
+        position: relative;
+    }
+    .opn-live-chart-placeholder {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 0.75rem;
+        text-align: center;
+        pointer-events: none;
+    }
     #opn-live-download,
     #opn-result-download {
         stroke: var(--opn-speedtest-orange);
@@ -371,7 +441,7 @@
     }
     .opn-gauge-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     .opn-gauge {
         --opn-gauge-accent: #c94b22;
@@ -385,6 +455,9 @@
     }
     .opn-gauge[data-gauge="latency"] {
         --opn-gauge-accent: #447a9f;
+    }
+    .opn-gauge[data-gauge="jitter"] {
+        --opn-gauge-accent: #9369b0;
     }
     .opn-gauge:last-child {
         border-right: 0;
@@ -494,6 +567,43 @@
         margin: 0;
         overflow-wrap: anywhere;
     }
+    .opn-result-warnings {
+        margin: 0;
+        padding-inline-start: 1.4em;
+    }
+    .opn-result-warnings li {
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+    .opn-result-warnings li + li {
+        margin-top: 0.35rem;
+    }
+    .opn-result-meta {
+        display: grid;
+        grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+        gap: 0.2rem 0.75rem;
+        margin: 0;
+    }
+    .opn-result-details .opn-result-meta dt,
+    .opn-result-field .opn-result-meta dt {
+        font-weight: 500;
+        opacity: 0.85;
+    }
+    .opn-result-meta dd {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .opn-target-name {
+        display: block;
+        overflow-wrap: anywhere;
+    }
+    .opn-target-name a {
+        color: inherit;
+        text-decoration: underline;
+    }
+    .opn-target-name + .opn-result-meta {
+        margin-top: 0.25rem;
+    }
     .opn-selection-evidence {
         margin-top: 1rem;
         padding: 1rem 0;
@@ -559,7 +669,7 @@
         overflow-wrap: anywhere;
     }
     .opn-probe-group {
-        max-width: 76rem;
+        max-width: 90rem;
         margin-top: 1rem;
     }
     .opn-probe-group h5 {
@@ -568,21 +678,64 @@
         font-weight: 600;
     }
     .opn-probe-group ul {
-        padding-inline-start: 1.9rem;
-        margin-bottom: 0;
-        list-style: disc;
+        padding: 0;
+        margin: 0;
+        list-style: none;
     }
-    .opn-probe-group li + li {
-        margin-top: 0.65rem;
+    .opn-probe-item {
+        padding: 0.8rem 0;
+        border-top: 1px solid var(--opn-speedtest-rule);
     }
-    .opn-probe-meta {
+    .opn-probe-heading,
+    .opn-probe-metrics,
+    .opn-probe-metrics > div {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+    }
+    .opn-probe-heading {
+        gap: 0.4rem 0.6rem;
+    }
+    .opn-probe-heading strong,
+    .opn-probe-endpoint dd,
+    .opn-probe-metrics > div,
+    .opn-probe-metrics dt,
+    .opn-probe-metrics dd {
+        min-width: 0;
         overflow-wrap: anywhere;
+    }
+    .opn-probe-heading .label-success {
+        color: #17250e;
+        background-color: #9bd275;
+    }
+    .opn-probe-endpoint {
+        display: grid;
+        grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+        gap: 0.5rem;
+        margin: 0.35rem 0 0;
+    }
+    .opn-probe-metrics {
+        gap: 0.4rem 1.5rem;
+        margin: 0.4rem 0 0;
         font-variant-numeric: tabular-nums;
     }
-    .opn-result-client-meta {
-        display: block;
-        margin-top: 0.2rem;
-        opacity: 0.72;
+    .opn-probe-metrics > div {
+        gap: 0.2rem 0.4rem;
+        max-width: 100%;
+    }
+    .opn-probe-endpoint dt,
+    .opn-probe-metrics dt {
+        font-weight: 500;
+        opacity: 0.85;
+    }
+    .opn-probe-endpoint dd,
+    .opn-probe-metrics dd {
+        margin: 0;
+    }
+    .opn-probe-message {
+        margin: 0.4rem 0 0;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
     }
     .opn-history {
         padding: 1rem 1.25rem 0.5rem;
@@ -594,20 +747,49 @@
         gap: 1rem;
         margin-bottom: 0.35rem;
     }
-    .opn-history svg {
+    .opn-history-plot {
+        display: grid;
+        grid-template-columns: 4rem minmax(0, 1fr);
+    }
+    .opn-history-axis {
+        position: relative;
+        height: 11rem;
+        font-size: 0.875em;
+        font-variant-numeric: tabular-nums;
+    }
+    .opn-history-axis span {
+        position: absolute;
+        right: 0.4rem;
+        transform: translateY(-50%);
+    }
+    .opn-history-axis span:nth-child(1) { top: 16%; }
+    .opn-history-axis span:nth-child(2) { top: 46%; }
+    .opn-history-axis span:nth-child(3) { top: 76%; }
+    .opn-history-plot svg {
         display: block;
         width: 100%;
         height: 11rem;
     }
+    .opn-history-range {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-left: 4rem;
+        padding: 0 6%;
+        font-size: 0.875em;
+    }
     .opn-history-grid {
         stroke: var(--opn-speedtest-rule);
         stroke-width: 1;
+        vector-effect: non-scaling-stroke;
     }
     .opn-history-line {
         fill: none;
         stroke-width: 3;
         stroke-linecap: round;
         stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
     }
     #opn-history-download {
         stroke: var(--opn-speedtest-orange);
@@ -615,10 +797,8 @@
     #opn-history-upload {
         stroke: var(--opn-speedtest-green);
     }
-    .opn-history-label {
-        fill: currentColor;
-        font-size: 12px;
-        opacity: 0.64;
+    #opn-history-latency {
+        stroke: var(--opn-speedtest-orange);
     }
     .opn-history-legend span {
         display: inline-flex;
@@ -634,15 +814,70 @@
     .opn-history-legend .upload {
         background: var(--opn-speedtest-green);
     }
+    .opn-results-panels {
+        padding-top: 1rem;
+    }
+    .opn-results-trends {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
     .opn-results-toolbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: flex-end;
         justify-content: space-between;
         gap: 1rem;
         margin-bottom: 0.75rem;
     }
-    .opn-results-toolbar .form-control {
-        min-width: 18rem;
+    .opn-results-filters,
+    .opn-results-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+    .opn-results-filters {
+        flex: 1 1 32rem;
+    }
+    .opn-results-search {
+        flex: 2 1 18rem;
+    }
+    .opn-results-provider {
+        flex: 1 1 12rem;
+    }
+    .opn-results-columns {
+        margin-bottom: 0.75rem;
+    }
+    .opn-results-columns fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 1rem;
+        margin-top: 0.5rem;
+    }
+    .opn-results-columns label {
+        font-weight: normal;
+        margin: 0;
+    }
+    .opn-results-pagination {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 0.75rem;
+    }
+    .opn-results-pagination p {
+        margin: 0;
+    }
+    .opn-results-page {
+        display: inline-block;
+        min-width: 4rem;
+        text-align: center;
+    }
+    .opn-results-table .is-numeric {
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
     }
     .opn-results-table tbody tr {
         cursor: pointer;
@@ -671,9 +906,28 @@
         margin: 0;
         opacity: 0.7;
     }
+    .opn-result-field .opn-result-route-label,
+    .opn-result-field .opn-result-route-content,
+    .opn-result-field .opn-result-target-label,
+    .opn-result-field .opn-result-target-content {
+        grid-column: 1 / -1;
+    }
+    .opn-result-field dt.opn-result-warning-label,
+    .opn-result-field dt.opn-result-route-label,
+    .opn-result-field dt.opn-result-target-label {
+        opacity: 1;
+    }
     .opn-result-field dd {
         margin: 0;
         overflow-wrap: anywhere;
+    }
+    .opn-result-raw {
+        margin-top: 1rem;
+    }
+    .opn-result-raw pre {
+        max-height: 30rem;
+        overflow: auto;
+        white-space: pre;
     }
     .opn-about-summary {
         display: grid;
@@ -717,7 +971,7 @@
             border-bottom: 1px solid var(--opn-speedtest-rule);
         }
         .opn-gauge-grid {
-            grid-template-columns: 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .opn-overview-primary {
             align-items: stretch;
@@ -730,16 +984,21 @@
             grid-template-columns: 1fr;
         }
         .opn-gauge {
-            padding: 0.5rem 0;
-            border-right: 0;
+            padding: 0.75rem 0.4rem;
             border-bottom: 1px solid var(--opn-speedtest-rule);
         }
-        .opn-gauge:last-child {
+        .opn-gauge:nth-child(2n) {
+            border-right: 0;
+        }
+        .opn-gauge:nth-last-child(-n+2) {
             border-bottom: 0;
         }
         .opn-history-heading {
             align-items: flex-start;
             flex-direction: column;
+        }
+        .opn-results-trends {
+            grid-template-columns: 1fr;
         }
         .opn-results-toolbar,
         .opn-run-status-head,
@@ -752,6 +1011,20 @@
         }
         .opn-result-field {
             grid-template-columns: 8rem minmax(0, 1fr);
+        }
+        .opn-result-details {
+            grid-template-columns: minmax(11rem, 42%) minmax(0, 1fr);
+        }
+        .opn-result-details dt {
+            overflow-wrap: normal;
+        }
+        .opn-result-warning-label,
+        .opn-result-warning-content,
+        .opn-result-route-label,
+        .opn-result-route-content,
+        .opn-result-target-label,
+        .opn-result-target-content {
+            grid-column: 1 / -1;
         }
         .opn-about-summary {
             grid-template-columns: 1fr;
@@ -869,10 +1142,9 @@
                         <span id="reportAct_label">{{ lang._('Start speed test') }}</span>
                     </button>
                 </div>
-                <div class="alert alert-info" id="speedtest-provider-loading" role="status">
-                    {{ lang._('Loading enabled measurement sources...') }}
+                <div class="alert alert-info" id="speedtest-error" role="status" aria-live="polite">
+                    {{ lang._('Loading measurement providers and targets...') }}
                 </div>
-                <div class="alert alert-danger" id="speedtest-error" role="alert" style="display:none"></div>
                 <details class="opn-specific-run">
                     <summary>{{ lang._('Run a specific test') }}</summary>
                     <p class="help-block">
@@ -895,18 +1167,20 @@
                             {{ lang._('Run with these options') }}
                         </button>
                     </div>
-                    <div class="alert alert-warning" id="speedtest-target-load-error"
-                         role="status" style="display:none"></div>
+                    <p class="help-block" id="speedtest-specific-readiness"
+                       role="status" aria-live="polite" style="display:none"></p>
                 </details>
                 <div class="opn-gauge-panel">
                     <div class="opn-gauge-grid">
                         {% for meter in [
                             ['kind':'download', 'valueId':'dlspeed', 'label':lang._('Download'), 'unit':'Mbps'],
                             ['kind':'upload', 'valueId':'ulspeed', 'label':lang._('Upload'), 'unit':'Mbps'],
-                            ['kind':'latency', 'valueId':'latency', 'label':lang._('Latency'), 'unit':'ms']
+                            ['kind':'latency', 'valueId':'latency', 'label':lang._('Latency'), 'unit':'ms'],
+                            ['kind':'jitter', 'valueId':'jitter', 'label':lang._('Jitter'), 'unit':'ms']
                         ] %}
                             <div class="opn-gauge" data-gauge="{{ meter['kind'] }}" role="group"
-                                 aria-labelledby="{{ meter['kind'] }}-gauge-name">
+                                 aria-labelledby="{{ meter['kind'] }}-gauge-name"
+                                 aria-describedby="{{ meter['kind'] }}-gauge-reading {{ meter['kind'] }}-gauge-detail">
                                 <svg viewBox="0 0 220 132" aria-hidden="true">
                                     <path class="opn-gauge-track" d="M28 104A82 82 0 0 1 192 104"/>
                                     <path class="opn-gauge-arc" id="{{ meter['kind'] }}-gauge-arc"
@@ -955,36 +1229,56 @@
                 <p class="opn-run-summary" id="speedtest-run-summary" style="display:none"></p>
                 <details class="opn-result-details-panel" id="speedtest-run-details" style="display:none">
                     <summary>{{ lang._('Measurement details') }}</summary>
-                    <svg id="speedtest-live-chart" viewBox="0 0 720 110"
-                         role="img" aria-label="{{ lang._('Download and upload activity for this run') }}"
-                         style="display:none">
-                        <line class="opn-live-chart-grid" x1="12" x2="708" y1="22" y2="22"/>
-                        <line class="opn-live-chart-grid" x1="12" x2="708" y1="88" y2="88"/>
-                        <polyline class="opn-live-chart-line" id="opn-live-download" points=""/>
-                        <polyline class="opn-live-chart-line" id="opn-live-upload" points=""/>
-                    </svg>
+                    <div class="opn-live-chart-container">
+                        <svg id="speedtest-live-chart" viewBox="0 0 720 110"
+                             role="img" aria-label="{{ lang._('Download and upload activity for this run') }}"
+                             style="display:none">
+                            <line class="opn-live-chart-grid" x1="12" x2="708" y1="22" y2="22"/>
+                            <line class="opn-live-chart-grid" x1="12" x2="708" y1="88" y2="88"/>
+                            <polyline class="opn-live-chart-line" id="opn-live-download" points=""/>
+                            <polyline class="opn-live-chart-line" id="opn-live-upload" points=""/>
+                        </svg>
+                        <div class="opn-live-chart-placeholder" id="opn-live-chart-placeholder" aria-hidden="true">
+                            {{ lang._('Waiting for transfer activity') }}
+                        </div>
+                    </div>
                     <dl class="opn-result-details" id="speedtest-run-details-fields" style="display:none">
                         <dt>{{ lang._('Measurement source') }}</dt>
                         <dd id="result_provider"></dd>
-                        <dt>{{ lang._('Selected target') }}</dt>
-                        <dd id="result_server"></dd>
+                        <dt class="opn-result-target-label">{{ lang._('Selected target') }}</dt>
+                        <dd id="result_server" class="opn-result-target-content"></dd>
                         <dt>{{ lang._('Packet loss') }}</dt>
                         <dd id="result_packet_loss"></dd>
+                        <dt id="result_retransmission_label" style="display:none">{{ lang._('Download TCP retransmission') }}</dt>
+                        <dd id="result_retransmission" style="display:none"></dd>
+                        <dt id="result_upload_method_label" style="display:none">{{ lang._('Upload measurement') }}</dt>
+                        <dd id="result_upload_method" style="display:none"></dd>
                         <dt>{{ lang._('Selection') }}</dt>
                         <dd id="result_selection"></dd>
-                        <dt id="result_warnings_row" style="display:none">{{ lang._('Warnings') }}</dt>
-                        <dd id="result_warnings" class="text-warning" style="display:none"></dd>
-                        <dt>{{ lang._('Measurement route') }}</dt>
-                        <dd id="result_route"></dd>
+                        <dt id="result_warnings_row" class="opn-result-warning-label" style="display:none">{{ lang._('Warnings') }}</dt>
+                        <dd id="result_warnings" class="opn-result-warning-content" style="display:none"></dd>
+                        <dt class="opn-result-route-label">{{ lang._('Measurement route') }}</dt>
+                        <dd id="result_route" class="opn-result-route-content"></dd>
+                        <dt id="server_location_label" style="display:none">{{ lang._('Test server location') }}</dt>
+                        <dd id="server_location" style="display:none"></dd>
                         <dt>{{ lang._('External IP') }}</dt>
-                        <dd>
-                            <span id="client"></span>
-                            <small id="client_geo" class="opn-result-client-meta"></small>
-                        </dd>
-                        <dt>{{ lang._('Shareable result') }}</dt>
-                        <dd id="result"></dd>
+                        <dd id="client"></dd>
+                        <dt id="client_location_label" style="display:none">{{ lang._('Client location (estimated)') }}</dt>
+                        <dd id="client_location" style="display:none"></dd>
+                        <dt id="client_network_label" style="display:none">{{ lang._('ISP / network') }}</dt>
+                        <dd id="client_network" style="display:none"></dd>
+                        <dt id="client_timezone_label" style="display:none">{{ lang._('Client time zone') }}</dt>
+                        <dd id="client_timezone" style="display:none"></dd>
+                        <dt id="result_link_label" style="display:none">{{ lang._('Shareable result') }}</dt>
+                        <dd id="result" style="display:none"></dd>
                     </dl>
-                    <section class="opn-selection-evidence" id="speedtest-run-evidence" style="display:none"></section>
+                    <section class="opn-selection-evidence" id="speedtest-run-evidence-container" style="display:none">
+                        <div id="speedtest-run-evidence-pending">
+                            <h4>{{ lang._('Target checks') }}</h4>
+                            <p id="speedtest-run-evidence-status"></p>
+                        </div>
+                        <div id="speedtest-run-evidence" style="display:none"></div>
+                    </section>
                 </details>
             </section>
         </div>
@@ -992,8 +1286,16 @@
         <div class="tab-pane fade" id="speedtest-results-history">
             <h2>{{ lang._('Results') }}</h2>
             <p class="help-block">
-                {{ lang._('The latest 5,000 results are shown here. Export CSV to retrieve the complete local history.') }}
+                {{ lang._('Overview summarizes local history. Measurements shows the latest 5,000 results; export CSV for the complete history.') }}
             </p>
+            <div id="speedtest-results-error" class="alert alert-danger" role="alert" style="display:none"></div>
+            <ul class="nav nav-tabs" id="speedtest-results-tabs">
+                <li class="active"><a data-toggle="tab" href="#speedtest-results-overview">{{ lang._('Overview') }}</a></li>
+                <li><a data-toggle="tab" href="#speedtest-results-measurements">{{ lang._('Measurements') }}</a></li>
+            </ul>
+            <div class="tab-content opn-results-panels">
+            <div class="tab-pane fade in active" id="speedtest-results-overview">
+            <div id="speedtest-stat-error" class="alert alert-danger" role="alert" style="display:none"></div>
             <div class="opn-speedtest-stats" role="list"
                  aria-label="{{ lang._('Speedtest history') }}">
                 <div class="opn-speedtest-stat" role="listitem">
@@ -1002,28 +1304,30 @@
                     <small>{{ lang._('saved in local history') }}</small>
                 </div>
                 <div class="opn-speedtest-stat" role="listitem">
-                    <strong id="stat_download">0 Mbps</strong>
+                    <strong id="stat_download">&#8212;</strong>
                     <span>{{ lang._('Average download') }}</span>
-                    <small id="stat_download_range">min 0 / max 0 Mbps</small>
+                    <small id="stat_download_range">{{ lang._('No saved measurements') }}</small>
                 </div>
                 <div class="opn-speedtest-stat" role="listitem">
-                    <strong id="stat_upload">0 Mbps</strong>
+                    <strong id="stat_upload">&#8212;</strong>
                     <span>{{ lang._('Average upload') }}</span>
-                    <small id="stat_upload_range">min 0 / max 0 Mbps</small>
+                    <small id="stat_upload_range">{{ lang._('No saved measurements') }}</small>
                 </div>
                 <div class="opn-speedtest-stat" role="listitem">
-                    <strong id="stat_latency">0 ms</strong>
+                    <strong id="stat_latency">&#8212;</strong>
                     <span>{{ lang._('Average latency') }}</span>
-                    <small id="stat_latency_range">min 0 / max 0 ms</small>
+                    <small id="stat_latency_range">{{ lang._('No saved measurements') }}</small>
                 </div>
             </div>
 
+            <div id="speedtest-chart-error" class="alert alert-danger" role="alert" style="display:none"></div>
+            <div class="opn-results-trends">
             <div class="content-box">
                 <div class="opn-history">
                     <div class="opn-history-heading">
                         <div>
                             <strong>{{ lang._('Recent throughput') }}</strong>
-                            <div class="help-block">{{ lang._('Last 20 completed measurements, newest at right') }}</div>
+                            <div class="help-block">{{ lang._('Last 20 completed measurements in Mbps, newest at right') }}</div>
                         </div>
                         <div class="opn-history-legend">
                             <span><i></i>{{ lang._('Download') }}</span>
@@ -1033,24 +1337,76 @@
                     <div id="speedtest-history-empty" class="help-block">
                         {{ lang._('No measurements have been recorded yet.') }}
                     </div>
-                    <svg id="speedtest-history-chart" viewBox="0 0 720 150"
+                    <div class="opn-history-plot" id="speedtest-history-plot" style="display:none">
+                    <div class="opn-history-axis" aria-hidden="true">
+                        <span id="opn-history-max">0</span>
+                        <span id="opn-history-mid">0</span>
+                        <span>0</span>
+                    </div>
+                    <svg id="speedtest-history-chart" viewBox="0 0 720 150" preserveAspectRatio="none"
                          role="img" aria-label="{{ lang._('Recent download and upload throughput chart') }}"
                          style="display:none">
                         <line class="opn-history-grid" x1="46" x2="706" y1="24" y2="24"/>
                         <line class="opn-history-grid" x1="46" x2="706" y1="69" y2="69"/>
                         <line class="opn-history-grid" x1="46" x2="706" y1="114" y2="114"/>
-                        <text class="opn-history-label" x="8" y="28" id="opn-history-max">0</text>
-                        <text class="opn-history-label" x="8" y="73" id="opn-history-mid">0</text>
-                        <text class="opn-history-label" x="8" y="118">0</text>
                         <polyline class="opn-history-line" id="opn-history-download" points=""/>
                         <polyline class="opn-history-line" id="opn-history-upload" points=""/>
                     </svg>
+                    </div>
+                    <div class="opn-history-range">
+                        <span id="opn-history-first"></span><span id="opn-history-last"></span>
+                    </div>
                 </div>
             </div>
+            <div class="content-box">
+                <div class="opn-history">
+                    <div class="opn-history-heading">
+                        <div>
+                            <strong>{{ lang._('Recent latency') }}</strong>
+                            <div class="help-block">{{ lang._('Last 20 reported values in ms; methods can differ by provider') }}</div>
+                        </div>
+                    </div>
+                    <div id="speedtest-latency-history-empty" class="help-block">
+                        {{ lang._('No latency measurements have been recorded yet.') }}
+                    </div>
+                    <div class="opn-history-plot" id="speedtest-latency-history-plot" style="display:none">
+                    <div class="opn-history-axis" aria-hidden="true">
+                        <span id="opn-history-latency-max">0</span>
+                        <span id="opn-history-latency-mid">0</span>
+                        <span>0</span>
+                    </div>
+                    <svg id="speedtest-latency-history-chart" viewBox="0 0 720 150" preserveAspectRatio="none"
+                         role="img" aria-label="{{ lang._('Recent latency chart in milliseconds') }}"
+                         style="display:none">
+                        <line class="opn-history-grid" x1="46" x2="706" y1="24" y2="24"/>
+                        <line class="opn-history-grid" x1="46" x2="706" y1="69" y2="69"/>
+                        <line class="opn-history-grid" x1="46" x2="706" y1="114" y2="114"/>
+                        <polyline class="opn-history-line" id="opn-history-latency" points=""/>
+                    </svg>
+                    </div>
+                    <div class="opn-history-range">
+                        <span id="opn-history-latency-first"></span><span id="opn-history-latency-last"></span>
+                    </div>
+                </div>
+            </div>
+            </div>
+            </div>
+            <div class="tab-pane fade" id="speedtest-results-measurements">
             <div class="opn-results-toolbar">
-                <input id="speedtest-results-search" class="form-control" type="search"
-                       placeholder="{{ lang._('Filter by date, network, target, or location') }}">
-                <div>
+                <div class="opn-results-filters">
+                    <div class="opn-results-search">
+                        <label for="speedtest-results-search">{{ lang._('Search saved data') }}</label>
+                        <input id="speedtest-results-search" class="form-control" type="search"
+                               placeholder="{{ lang._('Search any saved field') }}">
+                    </div>
+                    <div class="opn-results-provider">
+                        <label for="speedtest-results-provider">{{ lang._('Network') }}</label>
+                        <select id="speedtest-results-provider" class="form-control">
+                            <option value="all">{{ lang._('All networks') }}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="opn-results-actions">
                     <a href="/api/speedtest/download/csv" class="btn btn-default">
                         {{ lang._('Export CSV') }}
                     </a>
@@ -1059,18 +1415,33 @@
                     </button>
                 </div>
             </div>
+            <details class="opn-results-columns" id="speedtest-results-columns">
+                <summary>{{ lang._('Visible columns') }}</summary>
+                <fieldset aria-label="{{ lang._('Visible measurement columns') }}">
+                    <label><input type="checkbox" value="date" checked> {{ lang._('Date') }}</label>
+                    <label><input type="checkbox" value="provider" checked> {{ lang._('Network') }}</label>
+                    <label><input type="checkbox" value="target" checked> {{ lang._('Target') }}</label>
+                    <label><input type="checkbox" value="client" checked> {{ lang._('External IP / location') }}</label>
+                    <label><input type="checkbox" value="download" checked> {{ lang._('Download') }}</label>
+                    <label><input type="checkbox" value="upload" checked> {{ lang._('Upload') }}</label>
+                    <label><input type="checkbox" value="latency" checked> {{ lang._('Latency') }}</label>
+                    <label><input type="checkbox" value="jitter" checked> {{ lang._('Jitter') }}</label>
+                    <label><input type="checkbox" value="loss" checked> {{ lang._('Packet loss') }}</label>
+                </fieldset>
+            </details>
             <div class="content-box table-responsive">
                 <table class="table table-condensed opn-results-table">
                     <thead>
                         <tr>
-                            <th>{{ lang._('Date') }}</th>
-                            <th>{{ lang._('Network') }}</th>
-                            <th>{{ lang._('Target') }}</th>
-                            <th>{{ lang._('External IP / location') }}</th>
-                            <th>{{ lang._('Download') }}</th>
-                            <th>{{ lang._('Upload') }}</th>
-                            <th>{{ lang._('Latency') }}</th>
-                            <th>{{ lang._('Packet loss') }}</th>
+                            <th data-speedtest-result-column="date">{{ lang._('Date') }}</th>
+                            <th data-speedtest-result-column="provider">{{ lang._('Network') }}</th>
+                            <th data-speedtest-result-column="target">{{ lang._('Target') }}</th>
+                            <th data-speedtest-result-column="client">{{ lang._('External IP / location') }}</th>
+                            <th class="is-numeric" data-speedtest-result-column="download">{{ lang._('Download') }}</th>
+                            <th class="is-numeric" data-speedtest-result-column="upload">{{ lang._('Upload') }}</th>
+                            <th class="is-numeric" data-speedtest-result-column="latency">{{ lang._('Latency') }}</th>
+                            <th class="is-numeric" data-speedtest-result-column="jitter">{{ lang._('Jitter') }}</th>
+                            <th class="is-numeric" data-speedtest-result-column="loss">{{ lang._('Packet loss') }}</th>
                             <th>{{ lang._('Details') }}</th>
                         </tr>
                     </thead>
@@ -1078,6 +1449,14 @@
                 </table>
                 <div id="speedtest-results-empty" class="help-block" style="padding:1rem">
                     {{ lang._('No completed measurements are available.') }}
+                </div>
+            </div>
+            <div class="opn-results-pagination">
+                <p id="speedtest-results-count" aria-live="polite"></p>
+                <div>
+                    <button class="btn btn-default btn-sm" type="button" id="speedtest-results-previous">{{ lang._('Previous') }}</button>
+                    <span class="opn-results-page" id="speedtest-results-page"></span>
+                    <button class="btn btn-default btn-sm" type="button" id="speedtest-results-next">{{ lang._('Next') }}</button>
                 </div>
             </div>
             <div id="speedtest-result-inspector" class="opn-result-inspector" style="display:none">
@@ -1098,6 +1477,13 @@
                     </div>
                 </div>
                 <section class="opn-selection-evidence" id="speedtest-history-evidence" style="display:none"></section>
+                <details class="opn-result-raw">
+                    <summary>{{ lang._('Raw saved data') }}</summary>
+                    <p class="help-block">{{ lang._('This record may contain IP addresses and route information.') }}</p>
+                    <pre id="speedtest-result-raw"></pre>
+                </details>
+            </div>
+            </div>
             </div>
         </div>
 
@@ -1105,7 +1491,7 @@
             <ul class="nav nav-pills opn-settings-tabs" data-tabs="tabs" id="speedtest-settings-tabs">
                 <li class="active"><a data-toggle="tab" href="#speedtest-settings-behavior">{{ lang._('Behavior') }}</a></li>
                 <li><a data-toggle="tab" href="#speedtest-settings-providers">{{ lang._('Providers') }}</a></li>
-                <li><a data-toggle="tab" href="#speedtest-settings-targets">{{ lang._('Targets') }}</a></li>
+                <li><a data-toggle="tab" href="#speedtest-settings-targets">{{ lang._('Servers & endpoints') }}</a></li>
                 <li><a data-toggle="tab" href="#speedtest-settings-scheduling">{{ lang._('Scheduling') }}</a></li>
                 <li><a data-toggle="tab" href="#speedtest-settings-shaping">{{ lang._('Traffic Shaping') }}</a></li>
                 <li><a data-toggle="tab" href="#speedtest-settings-about">{{ lang._('About') }}</a></li>
@@ -1124,15 +1510,12 @@
                     {{ lang._('Measurements run overnight through the same automatic provider selection used on the Overview tab. Results feed the shaper calculation only after they have completed successfully.') }}
                 </p>
                 {{ partial("layout_partials/base_form", ['fields':scheduleForm, 'id':'frm_speedtest_schedule']) }}
-                <div class="opn-shaper-actions">
-                    <button class="btn btn-primary" id="saveScheduleAct" type="button">
-                        {{ lang._('Save schedule settings') }}
-                        <i id="saveScheduleAct_progress"></i>
-                    </button>
-                    <button class="btn btn-default" id="applyScheduleAct" type="button">
-                        {{ lang._('Save and apply schedule') }}
-                        <i id="applyScheduleAct_progress"></i>
-                    </button>
+                <div class="opn-autosave-status">
+                    <span class="help-block" id="speedtest-autosave-schedule" role="status" aria-live="polite">
+                        {{ lang._('Changes save and update the schedule automatically.') }}
+                    </span>
+                    <button class="btn btn-default btn-xs speedtest-autosave-retry"
+                            type="button" data-group="schedule" style="display:none">{{ lang._('Retry') }}</button>
                 </div>
             </div>
         </div>
@@ -1145,6 +1528,13 @@
                     {{ lang._('Pipe rates are calculated from the best valid hourly results in recent days. Rates decrease immediately when the configured safety margin requires it, and increase only after repeated healthy results. Only existing, uniquely identified pipes on the selected interface are updated; missing or ambiguous pipes are reported and left unchanged.') }}
                 </p>
                 {{ partial("layout_partials/base_form", ['fields':shaperForm, 'id':'frm_speedtest_shaper']) }}
+                <div class="opn-autosave-status">
+                    <span class="help-block" id="speedtest-autosave-shaper" role="status" aria-live="polite">
+                        {{ lang._('Settings save automatically. Create or apply rules separately.') }}
+                    </span>
+                    <button class="btn btn-default btn-xs speedtest-autosave-retry"
+                            type="button" data-group="shaper" style="display:none">{{ lang._('Retry') }}</button>
+                </div>
                 <div class="opn-shaper-summary">
                     <div>
                         <strong>{{ lang._('MSS clamping') }}</strong>
@@ -1158,10 +1548,6 @@
                     </div>
                 </div>
                 <div class="opn-shaper-actions">
-                    <button class="btn btn-primary" id="saveShaperAct" type="button">
-                        {{ lang._('Save shaper settings') }}
-                        <i id="saveShaperAct_progress"></i>
-                    </button>
                     <button class="btn btn-default" id="createShaperAct" type="button">
                         {{ lang._('Create shaper') }}
                         <i id="createShaperAct_progress"></i>
@@ -1215,11 +1601,13 @@
                     {{ lang._('Default network first uses the configured network when usable. Adaptive compares live target checks and recent results. Each test records the firewall route when available.') }}
                 </p>
                 {{ partial("layout_partials/base_form", ['fields':generalForm, 'id':'frm_speedtest_settings']) }}
-                <div class="col-md-12 __mt">
-                    <button class="btn btn-primary" id="saveSettingsAct" type="button">
-                        <b>{{ lang._('Save automatic settings') }}</b>
-                        <i id="saveSettingsAct_progress"></i>
-                    </button>
+                <p class="help-block" id="speedtest-selection-policy-note" aria-live="polite"></p>
+                <div class="opn-autosave-status">
+                    <span class="help-block" id="speedtest-autosave-behavior" role="status" aria-live="polite">
+                        {{ lang._('Changes save automatically.') }}
+                    </span>
+                    <button class="btn btn-default btn-xs speedtest-autosave-retry"
+                            type="button" data-group="behavior" style="display:none">{{ lang._('Retry') }}</button>
                 </div>
             </div>
         </div>
@@ -1227,9 +1615,11 @@
         <div class="tab-pane fade" id="speedtest-settings-providers">
             <h2>{{ lang._('Providers') }}</h2>
             <p class="help-block">
-                {{ lang._('Choose which networks are available to Speedtest. Review how each provider handles measurement data before enabling it.') }}
+                {{ lang._('Choose the networks to use. Required clients are installed when needed; unused clients installed by Speedtest may be removed when disabled. Review each provider before enabling it.') }}
             </p>
             <div class="alert" id="speedtest-provider-install-status"
+                 style="display:none" role="status" aria-live="polite"></div>
+            <div class="alert" id="speedtest-provider-refresh-status"
                  style="display:none" role="status" aria-live="polite"></div>
             <div class="table-responsive">
                 <table class="table table-condensed opn-provider-table">
@@ -1237,15 +1627,12 @@
                         <tr>
                             <th scope="col">{{ lang._('Provider') }}</th>
                             <th scope="col">{{ lang._('Enabled') }}</th>
-                            <th scope="col">{{ lang._('Status') }}</th>
-                            <th scope="col">{{ lang._('Capabilities') }}</th>
-                            <th scope="col">{{ lang._('Targets / refresh') }}</th>
-                            <th scope="col">{{ lang._('Trust, source, and data') }}</th>
+                            <th scope="col">{{ lang._('Servers & endpoints') }}</th>
                         </tr>
                     </thead>
                     <tbody id="speedtest-provider-overview-body">
-                        <tr><td colspan="6" class="text-muted">
-                            {{ lang._('Loading provider capabilities...') }}
+                        <tr><td colspan="3" class="text-muted">
+                            {{ lang._('Loading providers...') }}
                         </td></tr>
                     </tbody>
                 </table>
@@ -1253,19 +1640,33 @@
             <div id="speedtest-provider-installs"></div>
 
             <h2>{{ lang._('Provider settings') }}</h2>
+            <p class="help-block">
+                {{ lang._('Reset to official URL saves only that provider address. Refresh the catalog afterward to update existing public servers.') }}
+            </p>
             <div class="content-box opn-provider-settings">
                 <section id="speedtest-provider-settings-cloudflare" data-provider-settings="cloudflare">
                     <div class="opn-provider-info">
                         <h3>Cloudflare</h3>
                         <p class="provider-subtitle" id="speedtest-provider-description-cloudflare"></p>
                         <div class="opn-provider-links" id="speedtest-provider-links-cloudflare"></div>
+                        <details class="opn-provider-capabilities">
+                            <summary class="btn btn-default btn-xs">{{ lang._('View capabilities') }}</summary>
+                            <div id="speedtest-provider-capabilities-cloudflare"></div>
+                        </details>
                     </div>
                     <div class="opn-provider-config">
                         {{ partial("layout_partials/base_form", ['fields':providerForms['cloudflare'], 'id':'frm_speedtest_provider_cloudflare']) }}
-                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                                type="button" data-provider="cloudflare"
-                                data-form-id="frm_speedtest_provider_cloudflare">
-                            {{ lang._('Save Cloudflare') }}
+                        <div class="opn-autosave-status">
+                            <span class="help-block" id="speedtest-autosave-provider-cloudflare" role="status" aria-live="polite">
+                                {{ lang._('Address changes save automatically.') }}
+                            </span>
+                            <button class="btn btn-default btn-xs speedtest-autosave-retry"
+                                    type="button" data-group="provider-cloudflare" style="display:none">{{ lang._('Retry') }}</button>
+                        </div>
+                        <button class="btn btn-default opn-provider-reset speedtest-provider-reset"
+                                type="button" data-provider="cloudflare" data-field="cloudflareBaseUrl"
+                                aria-label="{{ lang._('Reset and save the Cloudflare edge URL to its official default') }}">
+                            {{ lang._('Reset to official URL') }}
                         </button>
                     </div>
                 </section>
@@ -1274,13 +1675,24 @@
                         <h3>LibreSpeed</h3>
                         <p class="provider-subtitle" id="speedtest-provider-description-librespeed"></p>
                         <div class="opn-provider-links" id="speedtest-provider-links-librespeed"></div>
+                        <details class="opn-provider-capabilities">
+                            <summary class="btn btn-default btn-xs">{{ lang._('View capabilities') }}</summary>
+                            <div id="speedtest-provider-capabilities-librespeed"></div>
+                        </details>
                     </div>
                     <div class="opn-provider-config">
                         {{ partial("layout_partials/base_form", ['fields':providerForms['librespeed'], 'id':'frm_speedtest_provider_librespeed']) }}
-                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                                type="button" data-provider="librespeed"
-                                data-form-id="frm_speedtest_provider_librespeed">
-                            {{ lang._('Save LibreSpeed') }}
+                        <div class="opn-autosave-status">
+                            <span class="help-block" id="speedtest-autosave-provider-librespeed" role="status" aria-live="polite">
+                                {{ lang._('Address changes save automatically.') }}
+                            </span>
+                            <button class="btn btn-default btn-xs speedtest-autosave-retry"
+                                    type="button" data-group="provider-librespeed" style="display:none">{{ lang._('Retry') }}</button>
+                        </div>
+                        <button class="btn btn-default opn-provider-reset speedtest-provider-reset"
+                                type="button" data-provider="librespeed" data-field="librespeedListUrl"
+                                aria-label="{{ lang._('Reset and save the LibreSpeed catalog URL to its official default') }}">
+                            {{ lang._('Reset to official URL') }}
                         </button>
                     </div>
                 </section>
@@ -1289,16 +1701,15 @@
                         <h3>Speedtest.net (Ookla)</h3>
                         <p class="provider-subtitle" id="speedtest-provider-description-ookla"></p>
                         <div class="opn-provider-links" id="speedtest-provider-links-ookla"></div>
+                        <details class="opn-provider-capabilities">
+                            <summary class="btn btn-default btn-xs">{{ lang._('View capabilities') }}</summary>
+                            <div id="speedtest-provider-capabilities-ookla"></div>
+                        </details>
                         <div class="help-block opn-provider-consent-status"
                              id="speedtest-provider-consent-status-ookla"></div>
                     </div>
                     <div class="opn-provider-config">
                         {{ partial("layout_partials/base_form", ['fields':providerForms['ookla'], 'id':'frm_speedtest_provider_ookla']) }}
-                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                                type="button" data-provider="ookla"
-                                data-form-id="frm_speedtest_provider_ookla">
-                            {{ lang._('Save Speedtest.net (Ookla)') }}
-                        </button>
                     </div>
                 </section>
                 <section id="speedtest-provider-settings-ndt7" data-provider-settings="ndt7">
@@ -1306,15 +1717,26 @@
                         <h3>M-Lab NDT7</h3>
                         <p class="provider-subtitle" id="speedtest-provider-description-ndt7"></p>
                         <div class="opn-provider-links" id="speedtest-provider-links-ndt7"></div>
+                        <details class="opn-provider-capabilities">
+                            <summary class="btn btn-default btn-xs">{{ lang._('View capabilities') }}</summary>
+                            <div id="speedtest-provider-capabilities-ndt7"></div>
+                        </details>
                         <div class="help-block opn-provider-consent-status"
                              id="speedtest-provider-consent-status-ndt7"></div>
                     </div>
                     <div class="opn-provider-config">
                         {{ partial("layout_partials/base_form", ['fields':providerForms['ndt7'], 'id':'frm_speedtest_provider_ndt7']) }}
-                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                                type="button" data-provider="ndt7"
-                                data-form-id="frm_speedtest_provider_ndt7">
-                            {{ lang._('Save NDT7') }}
+                        <div class="opn-autosave-status">
+                            <span class="help-block" id="speedtest-autosave-provider-ndt7" role="status" aria-live="polite">
+                                {{ lang._('Address changes save automatically.') }}
+                            </span>
+                            <button class="btn btn-default btn-xs speedtest-autosave-retry"
+                                    type="button" data-group="provider-ndt7" style="display:none">{{ lang._('Retry') }}</button>
+                        </div>
+                        <button class="btn btn-default opn-provider-reset speedtest-provider-reset"
+                                type="button" data-provider="ndt7" data-field="ndt7LocateUrl"
+                                aria-label="{{ lang._('Reset and save the NDT7 Locate URL to its official default') }}">
+                            {{ lang._('Reset to official URL') }}
                         </button>
                     </div>
                 </section>
@@ -1323,24 +1745,20 @@
                         <h3>iperf3</h3>
                         <p class="provider-subtitle" id="speedtest-provider-description-iperf3"></p>
                         <div class="opn-provider-links" id="speedtest-provider-links-iperf3"></div>
+                        <details class="opn-provider-capabilities">
+                            <summary class="btn btn-default btn-xs">{{ lang._('View capabilities') }}</summary>
+                            <div id="speedtest-provider-capabilities-iperf3"></div>
+                        </details>
                     </div>
                     <div class="opn-provider-config">
                         {{ partial("layout_partials/base_form", ['fields':providerForms['iperf3'], 'id':'frm_speedtest_provider_iperf3']) }}
-                        <button class="btn btn-default opn-provider-save speedtest-provider-save"
-                                type="button" data-provider="iperf3"
-                                data-form-id="frm_speedtest_provider_iperf3">
-                            {{ lang._('Save iperf3') }}
-                        </button>
                     </div>
                 </section>
             </div>
         </div>
 
         <div class="tab-pane fade" id="speedtest-settings-targets">
-            <h2>{{ lang._('Global target catalog') }}</h2>
-            <div class="alert alert-info">
-                {{ lang._("The package ships provider adapters, not a bundled volatile server snapshot. Manual refresh inventories every provider that supports catalog discovery, including disabled providers when its client and consent requirements allow; automatic refresh continues to focus on enabled measurement networks.") }}
-            </div>
+            <h2>{{ lang._('Server and endpoint catalog') }}</h2>
             <div class="alert alert-warning" id="speedtest-refresh-status" style="display:none"></div>
             <div class="opn-catalog-actions">
                 <p class="help-block opn-catalog-policy">
@@ -1351,8 +1769,9 @@
                     <i id="refreshServersAct_progress"></i>
                 </button>
             </div>
+            <p class="help-block" id="speedtest-catalog-last-updated"></p>
             <div class="content-box">
-                <h3>{{ lang._('All targets') }}</h3>
+                <h3>{{ lang._('All servers & endpoints') }}</h3>
                 <p class="help-block">
                     {{ lang._('Public and custom targets from every provider. Search, filter, sort, and toggle target inclusion without changing provider enablement.') }}
                 </p>
@@ -1369,7 +1788,7 @@
                         <select class="form-control" id="speedtest-target-source-filter">
                             <option value="all">{{ lang._('Public and custom') }}</option>
                             <option value="public">{{ lang._('Public catalog') }}</option>
-                            <option value="custom">{{ lang._('Custom targets') }}</option>
+                            <option value="custom">{{ lang._('Custom servers & endpoints') }}</option>
                         </select>
                     </div>
                     <div>
@@ -1381,7 +1800,7 @@
                         </select>
                     </div>
                     <div>
-                        <label for="speedtest-target-state-filter">{{ lang._('Target state') }}</label>
+                        <label for="speedtest-target-state-filter">{{ lang._('Inclusion / availability') }}</label>
                         <select class="form-control" id="speedtest-target-state-filter">
                             <option value="all">{{ lang._('Any target state') }}</option>
                             <option value="included">{{ lang._('Included') }}</option>
@@ -1401,9 +1820,9 @@
                 {{ partial('layout_partials/base_bootgrid_table', allServerGrid) }}
             </div>
             <div class="content-box">
-                <h3>{{ lang._('Custom target editor') }}</h3>
+                <h3>{{ lang._('Custom servers & endpoints') }}</h3>
                 <p class="help-block">
-                    {{ lang._('Add, edit, or delete operator-managed targets here. Changes appear in the all-targets view immediately.') }}
+                    {{ lang._('Add, edit, or delete operator-managed servers and endpoints here. Changes appear in the combined catalog immediately.') }}
                 </p>
                 {{ partial('layout_partials/base_bootgrid_table', serverGrid) }}
             </div>
@@ -1472,15 +1891,14 @@ configctl speedtest serverlist</pre>
                     </div>
                     <h3>{{ lang._('Provider clients and engines') }}</h3>
                     <p class="help-block">
-                        {{ lang._('Every provider engine is listed below. Built-in engines run inside Speedtest; native clients show their installed package version and whether a target can currently use them.') }}
+                        {{ lang._('Built-in engines run inside Speedtest. Native clients are managed when needed; existing or shared clients are preserved. Capabilities depend on the selected client and target.') }}
                     </p>
                     <table class="table table-condensed opn-about-dependencies" id="speedtest-about-clients">
                         <thead>
                             <tr>
-                                <th>{{ lang._('Provider / engine') }}</th>
-                                <th>{{ lang._('Client / version') }}</th>
-                                <th>{{ lang._('Use') }}</th>
-                                <th>{{ lang._('Status') }}</th>
+                                <th>{{ lang._('Provider') }}</th>
+                                <th>{{ lang._('Client / engine') }}</th>
+                                <th>{{ lang._('Capabilities') }}</th>
                             </tr>
                         </thead>
                         <tbody id="speedtest-about-dependencies"></tbody>
@@ -1502,16 +1920,50 @@ configctl speedtest serverlist</pre>
 <script>
     let speedtestServers = [];
     let speedtestProviders = [];
-    let speedtestSettings = {};
     let speedtestResults = [];
+    let speedtestResultsPage = 0;
+    let speedtestResultsRequestSequence = 0;
+    let speedtestStatsRequestSequence = 0;
+    let speedtestHistoryRequestSequence = 0;
+    const speedtestResultsPageSize = 50;
+    const speedtestResultsColumns = new Set([
+        'date', 'provider', 'target', 'client', 'download', 'upload', 'latency', 'jitter', 'loss'
+    ]);
+    const speedtestVisibleResultsColumns = new Set(speedtestResultsColumns);
     let speedtestProgressTimer = null;
     let speedtestProgressRequest = false;
     let speedtestRunRequestActive = false;
     let speedtestRunSequence = 0;
+    let speedtestRunHasTargetChecks = false;
+    let speedtestProviderLoadSequence = 0;
+    let speedtestServerLoadSequence = 0;
+    let speedtestProviderLoadState = 'loading';
+    let speedtestServerLoadState = 'loading';
+    let speedtestProviderLoadError = '';
+    let speedtestServerLoadError = '';
+    let speedtestRunFailure = '';
+    let speedtestTargetMutations = 0;
+    const speedtestProviderBusy = new Set();
+    const speedtestIntegerGroups = {{ integerLimitsJson }};
+    const speedtestScheduleFields = speedtestIntegerGroups.schedule;
+    const speedtestShaperFields = speedtestIntegerGroups.shaper;
+    const speedtestBehaviorFields = speedtestIntegerGroups.behavior;
+    const speedtestServerFields = speedtestIntegerGroups.server;
+    const speedtestProviderUrlFields = {
+        cloudflare: {id: 'speedtest.cloudflareBaseUrl', allowQuery: false},
+        librespeed: {id: 'speedtest.librespeedListUrl', allowQuery: true},
+        ndt7: {id: 'speedtest.ndt7LocateUrl', allowQuery: true}
+    };
+    const speedtestAutosaveFields = new Map();
+    const speedtestAutosaveQueue = new Map();
+    let speedtestAutosaveActive = null;
+    let speedtestSettingsReady = false;
+    let speedtestSettingsMapping = false;
     const speedtestGauges = {
         download: {selector: '#dlspeed', unit: 'Mbps'},
         upload: {selector: '#ulspeed', unit: 'Mbps'},
-        latency: {selector: '#latency', unit: 'ms'}
+        latency: {selector: '#latency', unit: 'ms'},
+        jitter: {selector: '#jitter', unit: 'ms'}
     };
 
     function speedtestFormat(value) {
@@ -1527,33 +1979,571 @@ configctl speedtest serverlist</pre>
         return Number.isNaN(parsed.getTime()) ? text : parsed.toLocaleString();
     }
 
-    function speedtestLoadSettingsForms(callback) {
-        ajaxGet("/api/speedtest/settings/get", {}, function(data, status) {
-            if (status !== "success" || !data) {
-                if (callback) {
-                    callback(data, status);
+    function speedtestUpdateSelectionPolicyNote() {
+        const mode = $('[id="speedtest.selectionMode"]').val();
+        const notes = {
+            preferred: "{{ lang._('The default network is preferred when it is enabled and usable.') }}",
+            adaptive: "{{ lang._('Adaptive compares eligible providers; the saved default network is not preferred in this mode.') }}",
+            latency: "{{ lang._('Lowest live latency compares eligible providers; the saved default network is not preferred in this mode.') }}"
+        };
+        $('#speedtest-selection-policy-note').text(notes[mode] || '');
+    }
+
+    function speedtestIntegerFieldMessage(field, value, badInput) {
+        const text = String(value ?? '').trim();
+        if (!badInput && !field.required && text === '') {
+            return '';
+        }
+        const number = Number(text);
+        if (badInput || !/^[0-9]+$/.test(text) || !Number.isSafeInteger(number) ||
+            number < field.min || number > field.max) {
+            return (field.required
+                ? "{{ lang._('Enter a whole number from %min% to %max%.') }}"
+                : "{{ lang._('Enter a whole number from %min% to %max%, or leave blank.') }}")
+                .replace('%min%', String(field.min))
+                .replace('%max%', String(field.max));
+        }
+        return '';
+    }
+
+    function speedtestPrepareFieldValidation(control, id) {
+        const helpId = 'help_block_' + id;
+        const described = (control.attr('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        if (!described.includes(helpId)) {
+            described.push(helpId);
+        }
+        control.attr('aria-describedby', described.join(' '));
+        $('[id="' + helpId + '"]').addClass('opn-field-validation')
+            .attr('aria-live', 'polite').attr('aria-atomic', 'true');
+    }
+
+    function speedtestShowFieldValidation(control, id, message) {
+        control[0].setCustomValidity(message);
+        control.attr('aria-invalid', message ? 'true' : 'false');
+        control.toggleClass('has-error', Boolean(message));
+        control.closest('tr').toggleClass('has-error', Boolean(message));
+        $('[id="help_block_' + id + '"]').text(message);
+        return !message;
+    }
+
+    function speedtestCheckIntegerField(field) {
+        const control = $('[id="' + field.id + '"]');
+        const input = control[0];
+        if (!input) {
+            $('#speedtest-shaper-status').removeClass('alert-info alert-success alert-warning')
+                .addClass('alert-danger')
+                .text("{{ lang._('Unable to validate an input field. Reload the page and retry.') }}")
+                .show();
+            return false;
+        }
+        const message = speedtestIntegerFieldMessage(field, control.val(), input.validity.badInput);
+        return speedtestShowFieldValidation(control, field.id, message);
+    }
+
+    function speedtestValidateIntegerFields(fields, focusInvalid = false, normalize = false) {
+        let valid = true;
+        let firstInvalid = null;
+        fields.forEach(function(field) {
+            if (!speedtestCheckIntegerField(field)) {
+                valid = false;
+                const control = $('[id="' + field.id + '"]');
+                if (!firstInvalid && control[0]) {
+                    firstInvalid = control;
                 }
+            }
+        });
+        if (!valid) {
+            if (focusInvalid && firstInvalid) {
+                firstInvalid.closest('tr').show();
+                firstInvalid[0].focus();
+            }
+            return false;
+        }
+        if (normalize) {
+            fields.forEach(function(field) {
+                const control = $('[id="' + field.id + '"]');
+                if (String(control.val()).trim() !== '') {
+                    control.val(String(Number(control.val())));
+                }
+            });
+        }
+        return true;
+    }
+
+    function speedtestValidateSchedule(focusInvalid = false, normalize = false) {
+        return speedtestValidateIntegerFields(speedtestScheduleFields, focusInvalid, normalize);
+    }
+
+    function speedtestInitIntegerFields(fields) {
+        // The shared OPNsense form partial renders text fields, so enhance them after rendering.
+        fields.forEach(function(field) {
+            const control = $('[id="' + field.id + '"]');
+            speedtestPrepareFieldValidation(control, field.id);
+            control.attr({
+                type: 'number',
+                min: field.min,
+                max: field.max,
+                step: '1',
+                inputmode: 'numeric'
+            }).prop('required', field.required)
+                .addClass('opn-integer-input')
+                .off('input.speedtestInteger change.speedtestInteger')
+                .on('input.speedtestInteger change.speedtestInteger', function() {
+                    speedtestCheckIntegerField(field);
+                });
+        });
+    }
+
+    function speedtestProviderUrlMessage(field, value) {
+        const text = String(value ?? '');
+        if (!text) {
+            return '';
+        }
+        const message = field.allowQuery
+            ? "{{ lang._('Enter a valid HTTP(S) URL up to 2,048 bytes, without spaces, credentials, or a fragment.') }}"
+            : "{{ lang._('Enter a valid HTTP(S) URL up to 2,048 bytes, without spaces, credentials, a query, or a fragment.') }}";
+        const authority = text.match(/^https?:\/\/([^/?#]*)/i);
+        if (new TextEncoder().encode(text).length > 2048 || /[\s\\\x00-\x1f\x7f]/u.test(text) ||
+            !authority || authority[1].includes('@') || text.includes('#')) {
+            return message;
+        }
+        let parsed;
+        try {
+            parsed = new URL(text);
+        } catch (error) {
+            return message;
+        }
+        if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname ||
+            (!field.allowQuery && parsed.search)) {
+            return message;
+        }
+        return '';
+    }
+
+    function speedtestCheckProviderUrl(field, focusInvalid = false) {
+        const control = $('[id="' + field.id + '"]');
+        if (!control[0]) {
+            $('#speedtest-shaper-status').removeClass('alert-info alert-success alert-warning')
+                .addClass('alert-danger')
+                .text("{{ lang._('Unable to validate an input field. Reload the page and retry.') }}")
+                .show();
+            return false;
+        }
+        const valid = speedtestShowFieldValidation(
+            control, field.id, speedtestProviderUrlMessage(field, control.val())
+        );
+        if (!valid && focusInvalid) {
+            control.closest('tr').show();
+            control[0].focus();
+        }
+        return valid;
+    }
+
+    function speedtestInitProviderUrlFields() {
+        Object.values(speedtestProviderUrlFields).forEach(function(field) {
+            const control = $('[id="' + field.id + '"]');
+            speedtestPrepareFieldValidation(control, field.id);
+            control.off('input.speedtestUrl change.speedtestUrl')
+                .on('input.speedtestUrl change.speedtestUrl', function() {
+                    speedtestCheckProviderUrl(field);
+                });
+        });
+    }
+
+    function speedtestAutosaveValue(state) {
+        return state.control.prop('type') === 'checkbox'
+            ? (state.control.prop('checked') ? '1' : '0')
+            : String(state.control.val() ?? '');
+    }
+
+    function speedtestAutosaveGroupDirty(group) {
+        return Array.from(speedtestAutosaveFields.values()).some(function(state) {
+            return state.group === group && (state.dirty || state.error);
+        }) || Array.from(speedtestAutosaveQueue.values()).some(function(job) {
+            return job.state.group === group;
+        }) || speedtestAutosaveActive?.group === group;
+    }
+
+    function speedtestAutosaveRender(group) {
+        const states = Array.from(speedtestAutosaveFields.values())
+            .filter(state => state.group === group);
+        const failed = states.find(state => state.error);
+        const busy = speedtestAutosaveActive?.group === group ||
+            Array.from(speedtestAutosaveQueue.values()).some(job => job.state.group === group);
+        const dirty = states.some(state => state.dirty);
+        let message;
+        if (failed) {
+            message = failed.error.message;
+        } else if (busy) {
+            message = "{{ lang._('Saving changes...') }}";
+        } else if (dirty) {
+            message = "{{ lang._('Finish editing to save.') }}";
+        } else {
+            message = "{{ lang._('All changes saved.') }}";
+        }
+        const status = $('#speedtest-autosave-' + group);
+        if (status.text() !== message) {
+            status.text(message);
+        }
+        status.toggleClass('text-danger', Boolean(failed));
+        const retryable = states.some(state => state.error && !state.error.invalid);
+        $('.speedtest-autosave-retry[data-group="' + group + '"]')
+            .toggle(retryable);
+        if (group === 'shaper') {
+            speedtestShaperButtons();
+        }
+    }
+
+    function speedtestAutosavePayload(id, value) {
+        const parts = id.split('.');
+        const payload = {};
+        let node = payload;
+        parts.forEach(function(part, index) {
+            if (index === parts.length - 1) {
+                node[part] = value;
+            } else {
+                node[part] = {};
+                node = node[part];
+            }
+        });
+        return payload;
+    }
+
+    function speedtestAutosaveEdit(state, commit) {
+        if (!speedtestSettingsReady || speedtestSettingsMapping) {
+            return;
+        }
+        state.revision += 1;
+        state.dirty = true;
+        state.error = null;
+        if (!state.integer && !state.url) {
+            speedtestShowFieldValidation(state.control, state.id, '');
+        }
+        speedtestAutosaveQueue.delete(state.id);
+        if (!commit) {
+            const active = speedtestAutosaveActive?.state === state ? speedtestAutosaveActive : null;
+            const badInput = state.integer && state.control[0].validity.badInput;
+            state.dirty = Boolean(state.uncertain || badInput || speedtestAutosaveValue(state) !== state.saved ||
+                (active && (active.kind !== 'save' || active.value !== state.saved)));
+            speedtestAutosaveRender(state.group);
+            speedtestAutosavePump();
+            return;
+        }
+        const valid = state.integer
+            ? speedtestCheckIntegerField(state.integer)
+            : (!state.url || speedtestCheckProviderUrl(state.url));
+        if (!valid) {
+            state.error = {
+                invalid: true,
+                message: "{{ lang._('Not saved. Correct the highlighted field.') }}"
+            };
+            speedtestAutosaveRender(state.group);
+            speedtestAutosavePump();
+            return;
+        }
+        let value = speedtestAutosaveValue(state);
+        if (state.integer && value !== '') {
+            value = String(Number(value));
+            state.control.val(value);
+        }
+        if (speedtestAutosaveActive?.state === state &&
+            speedtestAutosaveActive.kind === 'save' && speedtestAutosaveActive.value === value) {
+            speedtestAutosaveActive.revision = state.revision;
+        } else if (!state.uncertain && value === state.saved && speedtestAutosaveActive?.state !== state) {
+            state.dirty = false;
+        } else {
+            speedtestAutosaveQueue.set(state.id, {
+                kind: 'save', group: state.group, state: state,
+                revision: state.revision, value: value
+            });
+        }
+        speedtestAutosaveRender(state.group);
+        speedtestAutosavePump();
+    }
+
+    function speedtestRegisterAutosaveField(id, group, endpoint, integer = null, url = null) {
+        const control = $('[id="' + id + '"]');
+        if (!control[0]) {
+            return;
+        }
+        const state = {
+            id: id, group: group, endpoint: endpoint, control: control,
+            integer: integer, url: url, saved: '', revision: 0, dirty: false, error: null, uncertain: false
+        };
+        speedtestAutosaveFields.set(id, state);
+        speedtestPrepareFieldValidation(control, id);
+        control.off('input.speedtestAutosave change.speedtestAutosave blur.speedtestAutosave')
+            .on('input.speedtestAutosave', function() {
+                speedtestAutosaveEdit(state, false);
+            })
+            .on('change.speedtestAutosave', function() {
+                if (['text', 'number'].includes(state.control.prop('type')) &&
+                    document.activeElement === this) {
+                    return;
+                }
+                speedtestAutosaveEdit(state, true);
+            })
+            .on('blur.speedtestAutosave', function() {
+                if (state.dirty && !state.error) {
+                    speedtestAutosaveEdit(state, true);
+                }
+            });
+    }
+
+    function speedtestInitAutosaveFields() {
+        [
+            {form:'frm_speedtest_settings', group:'behavior',
+                endpoint:'/api/speedtest/settings/set', integers:speedtestBehaviorFields},
+            {form:'frm_speedtest_schedule', group:'schedule',
+                endpoint:'/api/speedtest/shaper/autosave', integers:speedtestScheduleFields},
+            {form:'frm_speedtest_shaper', group:'shaper',
+                endpoint:'/api/speedtest/shaper/autosave', integers:speedtestShaperFields}
+        ].forEach(function(config) {
+            $('#' + config.form).find('input[id^="speedtest."], select[id^="speedtest."]').each(function() {
+                const integer = config.integers.find(field => field.id === this.id) || null;
+                speedtestRegisterAutosaveField(this.id, config.group, config.endpoint, integer);
+            });
+        });
+        Object.entries(speedtestProviderUrlFields).forEach(function([provider, field]) {
+            speedtestRegisterAutosaveField(
+                field.id, 'provider-' + provider, '/api/speedtest/settings/set', null, field
+            );
+        });
+        const required = [
+            'speedtest.defaultProvider', 'speedtest.selectionMode', 'speedtest.autoRefresh',
+            'speedtest.shaper.schedule', 'speedtest.shaper.enabled',
+            'speedtest.shaper.interface', 'speedtest.shaper.dsltype',
+            ...speedtestBehaviorFields.map(field => field.id),
+            ...speedtestScheduleFields.map(field => field.id),
+            ...speedtestShaperFields.map(field => field.id),
+            ...Object.values(speedtestProviderUrlFields).map(field => field.id)
+        ];
+        if (required.some(id => !speedtestAutosaveFields.has(id))) {
+            speedtestShaperFeedback({
+                status:'error',
+                message:"{{ lang._('Unable to initialize automatic saving. Reload the page and retry.') }}"
+            }, 'error');
+            return false;
+        }
+        return true;
+    }
+
+    function speedtestSettingsHasField(data, id) {
+        let value = data;
+        return id.split('.').every(function(part) {
+            if (!value || typeof value !== 'object' ||
+                !Object.prototype.hasOwnProperty.call(value, part)) {
+                return false;
+            }
+            value = value[part];
+            return true;
+        });
+    }
+
+    function speedtestAutosaveMessage(data, state) {
+        const validation = data?.validations?.[state.id];
+        const detail = Array.isArray(validation) ? validation.join(' ') : validation;
+        if (detail) {
+            speedtestShowFieldValidation(state.control, state.id, String(detail));
+        }
+        return [data?.message, data?.error, detail].find(value => typeof value === 'string' && value) ||
+            "{{ lang._('Unable to save changes. Retry or edit the field.') }}";
+    }
+
+    function speedtestAutosaveResetResult(job, data, status) {
+        const state = job.state;
+        state.control.prop('disabled', false);
+        speedtestSetProviderBusy(job.provider, false);
+        if (status !== 'success' || data?.result !== 'saved' ||
+            data.field !== job.fieldId || typeof data.value !== 'string' || !data.value) {
+            const validation = data?.validations
+                ? Object.values(data.validations).flat().join(' ')
+                : '';
+            const message = [data?.error, data?.message, validation]
+                .find(value => typeof value === 'string' && value) ||
+                "{{ lang._('Unable to restore the official provider URL.') }}";
+            state.error = {message: message, kind: 'reset', provider: job.provider,
+                fieldId: job.fieldId, feedback: job.feedback};
+            state.uncertain = true;
+            state.dirty = true;
+            job.feedback.removeClass('alert-info alert-success alert-warning').addClass('alert-danger')
+                .text(message).show();
+        } else {
+            state.saved = data.value;
+            state.error = null;
+            state.uncertain = false;
+            if (speedtestAutosaveValue(state) === job.previous) {
+                state.control.val(data.value);
+                speedtestCheckProviderUrl(state.url);
+                state.dirty = false;
+                job.feedback.removeClass('alert-info alert-warning alert-danger').addClass('alert-success')
+                    .text("{{ lang._('Official URL restored and saved. Refresh the server catalog to update existing public entries.') }}")
+                    .show();
+            } else {
+                job.feedback.removeClass('alert-info alert-warning alert-danger').addClass('alert-success')
+                    .text("{{ lang._('Official URL saved; your newer edit will be saved when valid.') }}")
+                    .show();
+                speedtestAutosaveEdit(state, true);
+            }
+        }
+    }
+
+    function speedtestAutosaveRequest(endpoint, payload, callback) {
+        let completed = false;
+        let timer = null;
+        const request = ajaxCall(endpoint, payload, function(data, status) {
+            if (completed) {
                 return;
             }
-            [
-                'frm_speedtest_settings',
-                'frm_speedtest_schedule',
-                'frm_speedtest_shaper',
-                'frm_speedtest_provider_cloudflare',
-                'frm_speedtest_provider_librespeed',
-                'frm_speedtest_provider_ookla',
-                'frm_speedtest_provider_ndt7',
-                'frm_speedtest_provider_iperf3'
-            ].forEach(function(formId) {
-                setFormData(formId, data);
-            });
-            speedtestSettings = data.speedtest || {};
-            speedtestShaperButtons();
-            formatTokenizersUI();
-            $('.selectpicker').selectpicker('refresh');
-            if (callback) {
-                callback(data, status);
+            completed = true;
+            if (timer !== null) {
+                clearTimeout(timer);
             }
+            callback(data, status);
+        });
+        if (!completed && request && typeof request.abort === 'function') {
+            timer = setTimeout(function() {
+                request.abort('timeout');
+            }, 150000);
+        }
+    }
+
+    function speedtestAutosavePump() {
+        if (speedtestAutosaveActive) {
+            return;
+        }
+        const next = speedtestAutosaveQueue.entries().next();
+        if (!next.done) {
+            const [id, job] = next.value;
+            speedtestAutosaveQueue.delete(id);
+            speedtestAutosaveActive = job;
+            speedtestAutosaveRender(job.group);
+            const endpoint = job.kind === 'reset'
+                ? '/api/speedtest/settings/reset_provider_url/' + encodeURIComponent(job.provider)
+                : job.state.endpoint;
+            const payload = job.kind === 'reset' ? {} : speedtestAutosavePayload(id, job.value);
+            speedtestAutosaveRequest(endpoint, payload, function(data, status) {
+                speedtestAutosaveActive = null;
+                if (job.kind === 'reset') {
+                    speedtestAutosaveResetResult(job, data, status);
+                } else if (status === 'success' && data?.result === 'saved') {
+                    job.state.saved = job.value;
+                    job.state.uncertain = false;
+                    if (job.state.revision === job.revision) {
+                        job.state.dirty = false;
+                        job.state.error = null;
+                    }
+                    if (id === 'speedtest.defaultProvider' || id === 'speedtest.selectionMode') {
+                        speedtestReloadProviders();
+                    } else if (id === 'speedtest.shaper.interface') {
+                        speedtestShaperMssReload();
+                    }
+                } else {
+                    job.state.uncertain = true;
+                    job.state.dirty = true;
+                    const queued = speedtestAutosaveQueue.get(id);
+                    if (status !== 'success' && job.state.revision !== job.revision) {
+                        const message = "{{ lang._('Unable to confirm the previous save. Retry the latest change.') }}";
+                        speedtestAutosaveQueue.delete(id);
+                        if (queued?.kind === 'reset') {
+                            job.state.control.prop('disabled', false);
+                            speedtestSetProviderBusy(queued.provider, false);
+                            job.state.error = {message:message, kind:'reset', provider:queued.provider,
+                                fieldId:queued.fieldId, feedback:queued.feedback};
+                            queued.feedback.removeClass('alert-info alert-success alert-warning')
+                                .addClass('alert-danger').text(message).show();
+                        } else {
+                            job.state.error = {message:message, kind:'save'};
+                        }
+                    } else if (job.state.revision === job.revision) {
+                        job.state.error = {
+                            message: speedtestAutosaveMessage(data, job.state),
+                            kind: 'save'
+                        };
+                    }
+                }
+                speedtestAutosaveRender(job.group);
+                speedtestAutosavePump();
+            });
+        }
+    }
+
+    function speedtestRetryAutosave(group) {
+        Array.from(speedtestAutosaveFields.values())
+            .filter(state => state.group === group && state.error && !state.error.invalid)
+            .forEach(function(state) {
+                if (state.error.kind === 'reset') {
+                    speedtestResetProviderUrl(state.error.provider, state.error.fieldId, state.error.feedback);
+                } else {
+                    speedtestAutosaveEdit(state, true);
+                }
+            });
+    }
+
+    function speedtestAutosaveBeforeUnload(event) {
+        if (speedtestAutosaveActive || speedtestAutosaveQueue.size ||
+            Array.from(speedtestAutosaveFields.values()).some(state => state.dirty || state.error)) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    }
+
+    function speedtestSetSettingsFormsDisabled(disabled) {
+        [
+            'frm_speedtest_settings', 'frm_speedtest_schedule', 'frm_speedtest_shaper',
+            'frm_speedtest_provider_cloudflare', 'frm_speedtest_provider_librespeed',
+            'frm_speedtest_provider_ookla', 'frm_speedtest_provider_ndt7',
+            'frm_speedtest_provider_iperf3'
+        ].forEach(function(form) {
+            $('#' + form).find('input, select, textarea').prop('disabled', disabled);
+        });
+        $('.selectpicker').selectpicker('refresh');
+    }
+
+    function speedtestLoadSettingsForms() {
+        ajaxGet("/api/speedtest/settings/get", {}, function(data, status) {
+            if (status !== "success" || !data?.speedtest ||
+                Array.from(speedtestAutosaveFields.keys()).some(id => !speedtestSettingsHasField(data, id))) {
+                speedtestShaperFeedback({
+                    status: 'error',
+                    message: "{{ lang._('Unable to load settings. Reload the page before making changes.') }}"
+                }, 'error');
+                return;
+            }
+            speedtestSettingsMapping = true;
+            try {
+                [
+                    'frm_speedtest_settings',
+                    'frm_speedtest_schedule',
+                    'frm_speedtest_shaper',
+                    'frm_speedtest_provider_cloudflare',
+                    'frm_speedtest_provider_librespeed',
+                    'frm_speedtest_provider_ookla',
+                    'frm_speedtest_provider_ndt7',
+                    'frm_speedtest_provider_iperf3'
+                ].forEach(function(formId) {
+                    setFormData(formId, data);
+                });
+                speedtestAutosaveFields.forEach(function(state) {
+                    state.saved = speedtestAutosaveValue(state);
+                });
+                speedtestSettingsReady = true;
+                speedtestSetSettingsFormsDisabled(false);
+                speedtestShaperButtons();
+                formatTokenizersUI();
+                speedtestUpdateSelectionPolicyNote();
+                speedtestApplyProviderBusy();
+                speedtestValidateSchedule();
+                speedtestValidateIntegerFields(speedtestShaperFields);
+                speedtestValidateIntegerFields(speedtestBehaviorFields);
+                Object.values(speedtestProviderUrlFields).forEach(function(field) {
+                    speedtestCheckProviderUrl(field);
+                });
+            } finally {
+                speedtestSettingsMapping = false;
+            }
+            ['behavior', 'schedule', 'shaper', 'provider-cloudflare', 'provider-librespeed', 'provider-ndt7']
+                .forEach(speedtestAutosaveRender);
         });
     }
 
@@ -1562,8 +2552,11 @@ configctl speedtest serverlist</pre>
     }
 
     function speedtestShaperButtons() {
-        const enabled = speedtestShaperEnabled();
+        const state = speedtestAutosaveFields.get('speedtest.shaper.enabled');
+        const clean = speedtestSettingsReady && !speedtestAutosaveGroupDirty('shaper');
+        const enabled = clean && state?.saved === '1' && speedtestShaperEnabled();
         $('#createShaperAct, #applyShaperAct').prop('disabled', !enabled);
+        $('#setMssAct').prop('disabled', !clean);
     }
 
     function speedtestShaperFeedback(data, status) {
@@ -1577,6 +2570,36 @@ configctl speedtest serverlist</pre>
             .addClass(disabled ? 'alert-warning' : (failed ? 'alert-danger' : 'alert-success'))
             .text(message)
             .show();
+    }
+
+    function speedtestGuardServerSave(event) {
+        const button = event.target && typeof event.target.closest === 'function'
+            ? event.target.closest('button')
+            : null;
+        if (!button || button.id !== "btn_{{serverGrid['edit_dialog_id']}}_save") {
+            return;
+        }
+        if (!speedtestValidateIntegerFields(speedtestServerFields, true, true)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }
+
+    function speedtestBindServerIntegerValidation() {
+        const dialogId = "{{serverGrid['edit_dialog_id']}}";
+        const dialog = document.getElementById(dialogId);
+        if (!dialog) {
+            $('#speedtest-shaper-status').removeClass('alert-info alert-success alert-warning')
+                .addClass('alert-danger')
+                .text("{{ lang._('Unable to validate server inputs. Reload the page and retry.') }}")
+                .show();
+            return;
+        }
+        // UIBootgrid replaces its save handler on each open, so validate before that handler runs.
+        dialog.addEventListener('click', speedtestGuardServerSave, true);
+        $('#' + dialogId).on('opnsense_bootgrid_mapped', function() {
+            speedtestValidateIntegerFields(speedtestServerFields);
+        });
     }
 
     function speedtestShaperMssReload() {
@@ -1661,25 +2684,27 @@ configctl speedtest serverlist</pre>
         });
     }
 
-    function speedtestShaperSaveAndRun(button, endpoint) {
+    function speedtestShaperRun(button, endpoint) {
+        if (!speedtestValidateIntegerFields(speedtestShaperFields, true, true)) {
+            return;
+        }
+        const enabled = speedtestAutosaveFields.get('speedtest.shaper.enabled');
+        if (!speedtestSettingsReady || speedtestAutosaveGroupDirty('shaper') ||
+            enabled?.saved !== '1' || !speedtestShaperEnabled()) {
+            speedtestShaperFeedback({
+                status: 'error',
+                message: "{{ lang._('Wait for valid traffic shaper settings to be saved before continuing.') }}"
+            }, 'error');
+            return;
+        }
         const progress = '#' + button + '_progress';
         $(progress).addClass("fa fa-spinner fa-pulse");
-        saveFormToEndpoint(
-            url = "/api/speedtest/shaper/set",
-            formid = 'frm_speedtest_shaper',
-            callback_ok = function() {
-                ajaxCall(endpoint, {}, function(data, status) {
-                    $(progress).removeClass("fa fa-spinner fa-pulse");
-                    speedtestShaperFeedback(data, status);
-                    speedtestShaperMssReload();
-                    speedtestShaperHistoryReload();
-                });
-            },
-            disable_dialog = true,
-            callback_fail = function() {
-                $(progress).removeClass("fa fa-spinner fa-pulse");
-            }
-        );
+        ajaxCall(endpoint, {}, function(data, status) {
+            $(progress).removeClass("fa fa-spinner fa-pulse");
+            speedtestShaperFeedback(data, status);
+            speedtestShaperMssReload();
+            speedtestShaperHistoryReload();
+        });
     }
 
     function speedtestNiceMaximum(value, minimum = 100) {
@@ -1711,11 +2736,12 @@ configctl speedtest serverlist</pre>
         }
 
         const element = $(gauge.selector);
-        const precision = live && kind !== 'latency' ? 1 : 2;
+        const timeBased = kind === 'latency' || kind === 'jitter';
+        const precision = live && !timeBased ? 1 : 2;
         const start = gauge.display ?? numeric;
         const priorMaximum = live ? (gauge.maximum || 0) : 0;
         gauge.maximum = reading
-            ? Math.max(priorMaximum, speedtestNiceMaximum(numeric, kind === 'latency' ? 10 : 100))
+            ? Math.max(priorMaximum, speedtestNiceMaximum(numeric, timeBased ? 10 : 100))
             : 0;
         const amount = reading ? 100 * numeric / gauge.maximum : 0;
         $('.opn-gauge[data-gauge="' + kind + '"]').toggleClass('has-reading', reading);
@@ -1759,45 +2785,63 @@ configctl speedtest serverlist</pre>
             speedtestSetGauge(kind, null);
             $('#' + kind + '-gauge-detail').text(message);
         });
+        $('#jitter-gauge-name').text("{{ lang._('Jitter') }}");
         $('.opn-gauge').removeClass('is-measuring');
     }
 
+    function speedtestHistoryPoints(values, maximum) {
+        const left = 46, right = 706, top = 24, bottom = 114;
+        const coordinates = values.map(function(value, index) {
+            const x = values.length === 1 ? (left + right) / 2 :
+                left + (right - left) * index / (values.length - 1);
+            const y = bottom - (bottom - top) * Math.min(value / maximum, 1);
+            return x.toFixed(2) + "," + y.toFixed(2);
+        });
+        return coordinates.length === 1
+            ? coordinates[0] + " " + coordinates[0]
+            : coordinates.join(" ");
+    }
+
+    function speedtestHistoryDates(rows, first, last) {
+        $(first).text(rows.length ? speedtestLocalTimestamp(rows[0][0]) : '');
+        $(last).text(rows.length > 1 ? speedtestLocalTimestamp(rows[rows.length - 1][0]) : '');
+    }
+
     function speedtestRenderHistory(rows) {
-        const valid = (Array.isArray(rows) ? rows : [])
+        const history = Array.isArray(rows) ? rows : [];
+        const valid = history
             .filter(function(row) {
-                return Number.isFinite(parseFloat(row[5])) && Number.isFinite(parseFloat(row[6]));
+                return speedtestHasReading(row[5]) && speedtestHasReading(row[6]);
             })
             .slice(0, 20)
             .reverse();
-        if (!valid.length) {
-            $('#speedtest-history-chart').hide();
-            $('#speedtest-history-empty').show();
-            return;
+        $('#speedtest-history-chart').toggle(valid.length > 0);
+        $('#speedtest-history-plot').toggle(valid.length > 0);
+        $('#speedtest-history-empty').toggle(valid.length === 0);
+        speedtestHistoryDates(valid, '#opn-history-first', '#opn-history-last');
+        if (valid.length) {
+            const downloads = valid.map(function(row) { return Number(row[5]); });
+            const uploads = valid.map(function(row) { return Number(row[6]); });
+            const maximum = speedtestNiceMaximum(Math.max.apply(Math, downloads.concat(uploads)));
+            $('#opn-history-download').attr('points', speedtestHistoryPoints(downloads, maximum));
+            $('#opn-history-upload').attr('points', speedtestHistoryPoints(uploads, maximum));
+            $('#opn-history-max').text(maximum.toFixed(maximum < 10 ? 1 : 0));
+            $('#opn-history-mid').text((maximum / 2).toFixed(maximum < 10 ? 1 : 0));
         }
-        const downloads = valid.map(function(row) { return Math.max(0, parseFloat(row[5]) || 0); });
-        const uploads = valid.map(function(row) { return Math.max(0, parseFloat(row[6]) || 0); });
-        const maximum = speedtestNiceMaximum(Math.max.apply(Math, downloads.concat(uploads)));
-        const left = 46;
-        const right = 706;
-        const top = 24;
-        const bottom = 114;
-        const points = function(values) {
-            const coordinates = values.map(function(value, index) {
-                const x = valid.length === 1 ? (left + right) / 2 :
-                    left + (right - left) * index / (valid.length - 1);
-                const y = bottom - (bottom - top) * Math.min(value / maximum, 1);
-                return x.toFixed(2) + "," + y.toFixed(2);
-            });
-            return coordinates.length === 1
-                ? coordinates[0] + " " + coordinates[0]
-                : coordinates.join(" ");
-        };
-        $('#opn-history-download').attr('points', points(downloads));
-        $('#opn-history-upload').attr('points', points(uploads));
-        $('#opn-history-max').text(maximum.toFixed(maximum < 10 ? 1 : 0));
-        $('#opn-history-mid').text((maximum / 2).toFixed(maximum < 10 ? 1 : 0));
-        $('#speedtest-history-empty').hide();
-        $('#speedtest-history-chart').show();
+        const latencyRows = history.filter(function(row) {
+            return speedtestHasReading(row[7]);
+        }).slice(0, 20).reverse();
+        $('#speedtest-latency-history-chart').toggle(latencyRows.length > 0);
+        $('#speedtest-latency-history-plot').toggle(latencyRows.length > 0);
+        $('#speedtest-latency-history-empty').toggle(latencyRows.length === 0);
+        speedtestHistoryDates(latencyRows, '#opn-history-latency-first', '#opn-history-latency-last');
+        if (latencyRows.length) {
+            const latencies = latencyRows.map(function(row) { return Number(row[7]); });
+            const maximum = speedtestNiceMaximum(Math.max.apply(Math, latencies), 1);
+            $('#opn-history-latency').attr('points', speedtestHistoryPoints(latencies, maximum));
+            $('#opn-history-latency-max').text(maximum.toFixed(maximum < 10 ? 1 : 0));
+            $('#opn-history-latency-mid').text((maximum / 2).toFixed(maximum < 10 ? 1 : 0));
+        }
     }
 
     function speedtestSamplesByDirection(samples, direction) {
@@ -1826,6 +2870,8 @@ configctl speedtest serverlist</pre>
         const upload = speedtestSamplesByDirection(samples, "upload");
         const values = download.concat(upload).map(function(sample) { return sample.value; });
         if (!values.length) {
+            $(downloadSelector).attr('points', '');
+            $(uploadSelector).attr('points', '');
             return false;
         }
         const maximum = speedtestNiceMaximum(Math.max.apply(Math, values));
@@ -1849,6 +2895,173 @@ configctl speedtest serverlist</pre>
         $(downloadSelector).attr("points", points(download));
         $(uploadSelector).attr("points", points(upload));
         return true;
+    }
+
+    function speedtestRenderRunActivity(samples, active) {
+        const hasSamples = speedtestRenderActivityChart(
+            samples, '#opn-live-download', '#opn-live-upload'
+        );
+        const placeholder = active
+            ? "{{ lang._('Waiting for transfer activity') }}"
+            : "{{ lang._('No transfer activity was reported') }}";
+        $('#opn-live-chart-placeholder').text(placeholder).toggle(!hasSamples);
+        $('#speedtest-live-chart')
+            .attr('aria-label', hasSamples
+                ? "{{ lang._('Download and upload activity for this run') }}"
+                : placeholder)
+            .show();
+    }
+
+    const speedtestRouteFields = [
+        ['interface', "{{ lang._('Interface') }}"],
+        ['localAddress', "{{ lang._('Source address') }}"],
+        ['gateway', "{{ lang._('Gateway') }}"],
+        ['destination', "{{ lang._('Destination address') }}"],
+        ['family', "{{ lang._('Address family') }}"]
+    ];
+
+    function speedtestRouteDetails(route) {
+        if (!route || typeof route !== 'object' || Array.isArray(route)) {
+            return null;
+        }
+        const fields = speedtestRouteFields.filter(function(field) {
+            return typeof route[field[0]] === 'string' && route[field[0]].trim() !== '';
+        });
+        if (!fields.length) {
+            return null;
+        }
+        const details = $('<dl>').addClass('opn-result-meta');
+        fields.forEach(function(field) {
+            details.append($('<dt>').text(field[1]), $('<dd>').text(route[field[0]]));
+        });
+        return details;
+    }
+
+    function speedtestDetailValue(...values) {
+        const value = values.find(item => (
+            typeof item === 'string' && item.trim() !== ''
+        ) || (
+            typeof item === 'number' && Number.isFinite(item)
+        ));
+        return value === undefined ? '' : String(value).trim();
+    }
+
+    function speedtestTargetDetails(target, selection, measuredServer) {
+        const selected = selection || {};
+        const server = measuredServer || {};
+        const fullName = speedtestDetailValue(target.name, server.name, selected.server);
+        const reportedName = speedtestDetailValue(server.name);
+        const id = speedtestDetailValue(target.id, server.id, selected.serverId);
+        const location = speedtestDetailValue(server.location, target.location);
+        const suffix = location ? ', ' + location : '';
+        const name = suffix && fullName.endsWith(suffix)
+            ? fullName.slice(0, -suffix.length).trim() : fullName;
+        const url = speedtestRecordedTargetUrl(selected, server);
+        const metadata = [];
+        if (id && id !== name && !(target.provider === 'cloudflare' && id === 'edge')) {
+            metadata.push(["{{ lang._('Target ID') }}", id, name ? '' : url]);
+        }
+        if (reportedName && fullName && !fullName.toLocaleLowerCase().includes(reportedName.toLocaleLowerCase())) {
+            metadata.push(["{{ lang._('Reported server') }}", reportedName, '']);
+        }
+        if (!name && !metadata.length) {
+            return null;
+        }
+        const details = $('<div>').addClass('opn-target-details');
+        if (name) {
+            details.append(
+                $('<strong>').addClass('opn-target-name').append(speedtestReference(name, url))
+            );
+        }
+        if (metadata.length) {
+            const list = $('<dl>').addClass('opn-result-meta');
+            metadata.forEach(function(field) {
+                list.append(
+                    $('<dt>').text(field[0]),
+                    $('<dd>').append(speedtestReference(field[1], field[2]))
+                );
+            });
+            details.append(list);
+        }
+        return details;
+    }
+
+    function speedtestDisplayDetails(container, details, fallback) {
+        container.empty();
+        if (details) {
+            container.append(details);
+        } else {
+            container.text(fallback);
+        }
+    }
+
+    function speedtestSetOptionalField(labelSelector, valueSelector, value) {
+        $(labelSelector).toggle(Boolean(value));
+        $(valueSelector).text(value || '').toggle(Boolean(value));
+    }
+
+    function speedtestPrepareRunDetails(provider, target) {
+        [
+            'result_provider', 'result_packet_loss',
+            'result_selection', 'client'
+        ].forEach(function(id) {
+            $('#' + id).text('\u2014');
+        });
+        speedtestDisplayDetails($('#result_server'), null, '\u2014');
+        speedtestDisplayDetails($('#result_route'), null, '\u2014');
+        speedtestSetOptionalField('#result_retransmission_label', '#result_retransmission', '');
+        speedtestSetOptionalField('#result_upload_method_label', '#result_upload_method', '');
+        speedtestSetOptionalField('#server_location_label', '#server_location', '');
+        speedtestSetOptionalField('#client_location_label', '#client_location', '');
+        speedtestSetOptionalField('#client_network_label', '#client_network', '');
+        speedtestSetOptionalField('#client_timezone_label', '#client_timezone', '');
+        $('#result').empty().hide();
+        $('#result_link_label').hide();
+        $('#result_warnings_row').hide();
+        $('#result_warnings').empty().hide();
+        $('#speedtest-run-summary').text("{{ lang._('Testing...') }}").show();
+        $('#speedtest-run-details-fields').show();
+        $('#speedtest-run-details').prop('open', true).show();
+        speedtestRunHasTargetChecks = target === 'auto' || (provider === 'auto' && target === '0');
+        $('#speedtest-run-evidence').empty().hide();
+        $('#speedtest-run-evidence-status').text("{{ lang._('Waiting for target checks...') }}");
+        $('#speedtest-run-evidence-pending').toggle(speedtestRunHasTargetChecks);
+        $('#speedtest-run-evidence-container').toggle(speedtestRunHasTargetChecks);
+        speedtestRenderRunActivity([], true);
+    }
+
+    function speedtestRenderLiveDetails(data) {
+        const selected = !['preparing', 'selecting-target'].includes(data.phase);
+        const provider = typeof data.provider === 'string' && data.provider !== 'auto'
+            ? speedtestProviderName(data.provider)
+            : '';
+        const target = selected && typeof data.target === 'string' && data.target !== 'auto'
+            ? data.target
+            : '';
+        if (provider) {
+            $('#result_provider').text(provider);
+        }
+        if (target) {
+            speedtestDisplayDetails(
+                $('#result_server'), speedtestTargetDetails({name: target}), '\u2014'
+            );
+        }
+        if (Object.prototype.hasOwnProperty.call(data, 'route')) {
+            speedtestDisplayDetails($('#result_route'), speedtestRouteDetails(data.route), '\u2014');
+        }
+        if (provider || target) {
+            $('#speedtest-run-summary').text(speedtestProviderTargetSummary(provider, target));
+        }
+        if (speedtestRunHasTargetChecks) {
+            let message = "{{ lang._('Target checks will be available when the test finishes.') }}";
+            if (data.phase === 'preparing' || data.phase === 'selecting-target') {
+                message = Number.isInteger(data.checked) && Number.isInteger(data.total) && data.total > 0
+                    ? "{{ lang._('Checking targets (%checked% of %total%)...') }}"
+                        .replace('%checked%', String(data.checked)).replace('%total%', String(data.total))
+                    : "{{ lang._('Waiting for target checks...') }}";
+            }
+            $('#speedtest-run-evidence-status').text(message);
+        }
     }
 
     function speedtestRenderProgress(data) {
@@ -1891,15 +3104,20 @@ configctl speedtest serverlist</pre>
 
         const download = speedtestSamplesByDirection(samples, 'download').slice(-1)[0];
         const upload = speedtestSamplesByDirection(samples, 'upload').slice(-1)[0];
-        const readings = {download: download?.value, upload: upload?.value, latency: data.latency};
+        const readings = {
+            download: download?.value, upload: upload?.value, latency: data.latency, jitter: data.jitter
+        };
         const measuring = {
             download: ['measuring-download', 'measuring-throughput'].includes(phase),
             upload: ['measuring-upload', 'measuring-throughput'].includes(phase),
-            latency: ['measuring-latency', 'measuring-ping'].includes(phase)
+            latency: ['measuring-latency', 'measuring-ping'].includes(phase),
+            jitter: ['measuring-latency', 'measuring-ping'].includes(phase)
         };
         Object.keys(speedtestGauges).forEach(function(kind) {
             if (speedtestHasReading(readings[kind])) {
                 speedtestSetGauge(kind, readings[kind], true);
+            } else if (kind === 'jitter' && speedtestGauges.jitter.target != null) {
+                speedtestSetGauge('jitter', null);
             }
             const read = speedtestGauges[kind].target != null;
             $('.opn-gauge[data-gauge="' + kind + '"]').toggleClass('is-measuring', measuring[kind]);
@@ -1907,13 +3125,8 @@ configctl speedtest serverlist</pre>
                 ? (read ? "{{ lang._('Measuring live') }}" : "{{ lang._('Measuring - waiting for a reading') }}")
                 : (read ? "{{ lang._('Last live reading') }}" : "{{ lang._('Waiting') }}"));
         });
-
-        const hasSamples = speedtestRenderActivityChart(
-            samples,
-            '#opn-live-download',
-            '#opn-live-upload'
-        );
-        $('#speedtest-live-chart,#speedtest-run-details').toggle(hasSamples);
+        speedtestRenderLiveDetails(data);
+        speedtestRenderRunActivity(samples, true);
     }
 
     function speedtestStopProgressPolling() {
@@ -1941,46 +3154,60 @@ configctl speedtest serverlist</pre>
     }
 
     function speedtestStatReload() {
-        ajaxCall(url = "/api/speedtest/service/showstat", sendData = {}, callback = function(l, status) {
-            if (!l || l.error) {
+        const sequence = ++speedtestStatsRequestSequence;
+        ajaxCall("/api/speedtest/service/showstat", {}, function(data, status) {
+            if (sequence !== speedtestStatsRequestSequence) {
                 return;
             }
-            $('#stat_samples').text(l.samples);
-            $('#stat_latency').text(l.latency.avg + " ms");
-            $('#stat_latency_range').text(
-                "{{ lang._('min') }} " + l.latency.min + " / " +
-                "{{ lang._('max') }} " + l.latency.max + " ms"
-            );
-            $('#stat_download').text(l.download.avg + " Mbps");
-            $('#stat_download_range').text(
-                "{{ lang._('min') }} " + l.download.min + " / " +
-                "{{ lang._('max') }} " + l.download.max + " Mbps"
-            );
-            $('#stat_upload').text(l.upload.avg + " Mbps");
-            $('#stat_upload_range').text(
-                "{{ lang._('min') }} " + l.upload.min + " / " +
-                "{{ lang._('max') }} " + l.upload.max + " Mbps"
-            );
+            const samples = Number(data?.samples);
+            const metrics = ['download', 'upload', 'latency'];
+            if (status !== 'success' || !Number.isInteger(samples) || samples < 0 ||
+                !metrics.every(name => data[name] &&
+                    ['avg', 'min', 'max'].every(key => speedtestHasReading(data[name][key])))) {
+                $('#speedtest-stat-error').text(data?.error ||
+                    "{{ lang._('Unable to load measurement statistics. Reload Results to retry.') }}").show();
+                return;
+            }
+            $('#speedtest-stat-error').hide();
+            $('#stat_samples').text(samples);
+            metrics.forEach(function(name) {
+                const unit = name === 'latency' ? ' ms' : ' Mbps';
+                $('#stat_' + name).text(samples
+                    ? speedtestResultNumber(data[name].avg, unit) : '\u2014');
+                $('#stat_' + name + '_range').text(samples
+                    ? "{{ lang._('min') }} " + speedtestResultNumber(data[name].min, '') + " / " +
+                        "{{ lang._('max') }} " + speedtestResultNumber(data[name].max, unit)
+                    : "{{ lang._('No saved measurements') }}");
+            });
         });
     }
 
     function speedtestLogReload() {
-        ajaxCall(url = "/api/speedtest/service/showlog", sendData = {}, callback = function(l, status) {
-            if (!Array.isArray(l)) {
-                speedtestRenderHistory([]);
+        const sequence = ++speedtestHistoryRequestSequence;
+        ajaxCall("/api/speedtest/service/showlog", {}, function(data, status) {
+            if (sequence !== speedtestHistoryRequestSequence) {
                 return;
             }
-            speedtestRenderHistory(l);
+            if (status !== 'success' || !Array.isArray(data)) {
+                $('#speedtest-chart-error').text(data?.error ||
+                    "{{ lang._('Unable to load recent measurements. Reload Results to retry.') }}").show();
+                return;
+            }
+            $('#speedtest-chart-error').hide();
+            speedtestRenderHistory(data);
         });
     }
 
     function speedtestResultDetails(row) {
         try {
             const details = JSON.parse(row[13] || "{}");
-            return details && typeof details === "object" ? details : {};
+            if (details && typeof details === "object" && !Array.isArray(details)) {
+                return details;
+            }
         } catch (error) {
-            return {};
+            // The original field remains available in the raw record.
         }
+        return {invalidSavedDetails: true};
     }
 
     function speedtestResultTarget(row, details) {
@@ -1999,40 +3226,168 @@ configctl speedtest serverlist</pre>
         return match ? match.label : provider;
     }
 
+    function speedtestServerLocation(server, fallback) {
+        server = server || {};
+        fallback = fallback || {};
+        const location = speedtestDetailValue(server.location, fallback.location);
+        const country = speedtestDetailValue(server.country, fallback.country);
+        if (!location) {
+            return country;
+        }
+        if (!country || location.toLocaleLowerCase() === country.toLocaleLowerCase() ||
+            location.toLocaleLowerCase().endsWith(', ' + country.toLocaleLowerCase())) {
+            return location;
+        }
+        return location + ', ' + country;
+    }
+
+    function speedtestCoordinatePair(latitude, longitude) {
+        const lat = speedtestDetailValue(latitude);
+        const lon = speedtestDetailValue(longitude);
+        const number = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+        if (!number.test(lat) || !number.test(lon) ||
+            !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon)) ||
+            Math.abs(Number(lat)) > 90 || Math.abs(Number(lon)) > 180) {
+            return '';
+        }
+        return lat + ', ' + lon;
+    }
+
     function speedtestClientLocation(client) {
         if (!client || typeof client !== "object") {
             return "";
         }
+        const nested = client.location && typeof client.location === 'object'
+            ? client.location : {};
+        const coordinateObject = client.coordinates && typeof client.coordinates === 'object'
+            ? client.coordinates : {};
+        const country = speedtestDetailValue(
+            client.country, client.country_name, client.country_code,
+            nested.country, nested.country_name, nested.country_code
+        );
         const location = [
-            client.city,
-            client.region || client.region_name,
-            client.country || client.country_name
-        ].filter(function(value) { return value; });
-        let coordinates = client.loc || client.location || client.coordinates;
-        if (!coordinates && (client.lat || client.latitude) && (client.lon || client.longitude)) {
-            coordinates = (client.lat || client.latitude) + ", " + (client.lon || client.longitude);
-        } else if (coordinates && typeof coordinates === "object") {
-            coordinates = [
-                coordinates.latitude || coordinates.lat,
-                coordinates.longitude || coordinates.lon
-            ].filter(function(value) { return value !== undefined && value !== ""; }).join(", ");
+            speedtestDetailValue(client.city, client.city_name, nested.city),
+            speedtestDetailValue(client.region, client.region_name, nested.region, nested.region_name),
+            country
+        ].filter(Boolean);
+        const loc = speedtestDetailValue(client.loc);
+        if (!country && /^[a-z]{2}$/i.test(loc)) {
+            location.push(loc.toUpperCase());
+        }
+        let coordinates = '';
+        [client.loc, client.coordinates, client.location].some(function(value) {
+            if (typeof value !== 'string') {
+                return false;
+            }
+            const parts = value.split(',');
+            coordinates = parts.length === 2 ? speedtestCoordinatePair(parts[0], parts[1]) : '';
+            return Boolean(coordinates);
+        });
+        if (!coordinates) {
+            coordinates = speedtestCoordinatePair(
+                speedtestDetailValue(client.lat, client.latitude, nested.lat, nested.latitude,
+                    coordinateObject.lat, coordinateObject.latitude),
+                speedtestDetailValue(client.lon, client.longitude, nested.lon, nested.longitude,
+                    coordinateObject.lon, coordinateObject.longitude)
+            );
+        }
+        const locationText = typeof client.location === 'string' ? client.location.trim() : '';
+        const locationParts = locationText.split(',').map(part => part.trim());
+        const locationIsCoordinates = locationParts.length === 2 &&
+            speedtestCoordinatePair(locationParts[0], locationParts[1]);
+        if (locationText && !locationIsCoordinates) {
+            location.push(...locationParts.filter(Boolean));
         }
         if (coordinates) {
-            location.push(String(coordinates));
+            location.push(coordinates);
         }
-        return location.join(", ");
+        const result = location.filter((value, index) =>
+            location.findIndex(item => item.toLocaleLowerCase() === value.toLocaleLowerCase()) === index
+        ).join(", ");
+        if (!result || !coordinates || client.locationSource !== 'mlab-locate') {
+            return result;
+        }
+        const source = client.locationMethod === 'appengine-country'
+            ? "{{ lang._('M-Lab Locate country-level estimate') }}"
+            : client.locationMethod === 'appengine-region'
+                ? "{{ lang._('M-Lab Locate region-level estimate') }}"
+                : "{{ lang._('M-Lab Locate estimate') }}";
+        return result + " (" + source + ")";
     }
 
-    function speedtestClientNetwork(client) {
+    function speedtestClientNetwork(client, clientIp) {
         if (!client || typeof client !== "object") {
             return "";
         }
-        return [
-            client.isp,
-            client.org || client.as_name,
-            client.asn || client.as,
-            client.timezone
-        ].filter(function(value) { return value; }).join(" / ");
+        const asnRecord = client.asn && typeof client.asn === 'object' ? client.asn : {};
+        const isp = speedtestDetailValue(client.isp);
+        const organization = speedtestDetailValue(
+            client.org, client.as_name, client.asOrganization, asnRecord.name
+        );
+        const parts = isp ? [isp] : [];
+        if (organization && organization.toLocaleLowerCase() !== isp.toLocaleLowerCase()) {
+            const withoutAsn = organization.replace(/^AS\d+\s+/i, '');
+            if (isp && withoutAsn.toLocaleLowerCase() === isp.toLocaleLowerCase()) {
+                parts[0] = organization;
+            } else {
+                parts.push(organization);
+            }
+        }
+        const asnValue = speedtestDetailValue(
+            asnRecord.asn, asnRecord.number,
+            typeof client.asn === 'object' ? '' : client.asn, client.as
+        );
+        if (asnValue) {
+            const formatted = /^\d+$/.test(asnValue) ? 'AS' + asnValue : asnValue;
+            const match = formatted.match(/^AS\d+\b/i);
+            const asn = parts.length && match ? match[0] : formatted;
+            if (!parts.some(value => value.toLocaleLowerCase().includes(asn.toLocaleLowerCase()))) {
+                parts.push(asn);
+            }
+        }
+        if (!parts.length) {
+            const ip = speedtestDetailValue(client.ip, clientIp);
+            const formatted = speedtestDetailValue(client.processedString);
+            const prefix = ip ? ip + ' - ' : '';
+            if (prefix && formatted.startsWith(prefix) && formatted.slice(prefix.length).trim()) {
+                parts.push(formatted.slice(prefix.length).trim());
+            }
+        }
+        return parts.join(" / ");
+    }
+
+    function speedtestDownloadRetransmission(network) {
+        const value = network?.retransmissionPercent?.download;
+        if (!speedtestHasReading(value)) {
+            return '';
+        }
+        const percentage = Number(value);
+        return percentage > 0 && percentage < 0.01 ? '<0.01%' : percentage.toFixed(2) + '%';
+    }
+
+    function speedtestUploadMeasurement(network) {
+        const methods = {
+            'server-application': "{{ lang._('Server application goodput') }}",
+            'server-tcp': "{{ lang._('Server TCP byte estimate') }}",
+            'client': "{{ lang._('Client bytes sent (estimate)') }}"
+        };
+        return methods[network?.uploadMeasurementSource] || '';
+    }
+
+    function speedtestWarningList(value) {
+        const values = Array.isArray(value) ? value : (value == null ? [] : [value]);
+        const messages = values
+            .filter(item => item !== null && item !== undefined)
+            .map(item => typeof item === 'string' ? item : JSON.stringify(item))
+            .filter(item => typeof item === 'string' && item.trim() !== '');
+        if (!messages.length) {
+            return null;
+        }
+        const list = $('<ul>').addClass('opn-result-warnings');
+        messages.forEach(function(message) {
+            list.append($('<li>').text(message));
+        });
+        return list;
     }
 
     function speedtestShowResultDetail(row) {
@@ -2054,29 +3409,37 @@ configctl speedtest serverlist</pre>
         };
         addField("{{ lang._('Date') }}", speedtestLocalTimestamp(row[0]));
         addField("{{ lang._('Network') }}", speedtestProviderName(row[9]), speedtestProviderSite(row[9]));
-        addField(
-            "{{ lang._('Target') }}",
-            speedtestResultTarget(row, details),
-            speedtestRecordedTargetUrl(selection, server)
+        if (details.invalidSavedDetails) {
+            addField("{{ lang._('Saved details') }}",
+                "{{ lang._('Could not decode saved details. The original data is available below.') }}");
+        }
+        const target = speedtestTargetDetails({
+            provider: row[9], name: row[3], id: row[2], country: row[4]
+        }, selection, server);
+        const targetField = $('<dd>').addClass('opn-result-target-content');
+        speedtestDisplayDetails(targetField, target, '\u2014');
+        fields.push(
+            $('<dt>').addClass('opn-result-target-label').text("{{ lang._('Selected target') }}"),
+            targetField
         );
         addField(
             "{{ lang._('Endpoint') }}",
             speedtestRecordedTargetEndpoint(selection, server),
             speedtestWebUrl(speedtestRecordedTargetEndpoint(selection, server))
         );
-        addField("{{ lang._('External IP') }}", client.ip || row[1]);
-        addField("{{ lang._('Location') }}", speedtestClientLocation(client));
-        addField("{{ lang._('ISP / network') }}", speedtestClientNetwork(client));
-        if (network.route) {
-            addField(
-                "{{ lang._('Measurement route') }}",
-                [
-                    network.route.interface ? "interface " + network.route.interface : "",
-                    network.route.localAddress ? "source " + network.route.localAddress : "",
-                    network.route.gateway ? "gateway " + network.route.gateway : ""
-                ].filter(function(value) { return value; }).join(" \u2022 ")
-            );
-        }
+        addField("{{ lang._('Test server location') }}", speedtestServerLocation(server, {country: row[4]}));
+        const clientIp = speedtestDetailValue(client.ip, row[1]);
+        addField("{{ lang._('External IP') }}", clientIp);
+        addField("{{ lang._('Client location (estimated)') }}", speedtestClientLocation(client));
+        addField("{{ lang._('ISP / network') }}", speedtestClientNetwork(client, clientIp));
+        addField("{{ lang._('Client time zone') }}", speedtestDetailValue(client.timezone));
+        const route = speedtestRouteDetails(network.route) || speedtestRouteDetails(selection.route);
+        const routeField = $('<dd>').addClass('opn-result-route-content');
+        speedtestDisplayDetails(routeField, route, "{{ lang._('Route details unavailable') }}");
+        fields.push(
+            $('<dt>').addClass('opn-result-route-label').text("{{ lang._('Measurement route') }}"),
+            routeField
+        );
         addField("{{ lang._('Download') }}", row[5] + " Mbps");
         addField("{{ lang._('Upload') }}", row[6] + " Mbps");
         addField(
@@ -2091,17 +3454,65 @@ configctl speedtest serverlist</pre>
                 ? "{{ lang._('Not reported by this provider') }}"
                 : row[14] + "% " + (row[15] ? "(" + row[15] + ")" : "")
         );
+        const retransmission = speedtestDownloadRetransmission(network);
+        addField("{{ lang._('Download TCP retransmission') }}", retransmission);
+        const uploadMethod = speedtestUploadMeasurement(network);
+        addField("{{ lang._('Upload measurement') }}", uploadMethod);
         addField("{{ lang._('Selection') }}", selection.method ? speedtestSelectionLabel(selection) : "");
+        const networkDetails = Object.assign({}, network);
+        if (uploadMethod) {
+            delete networkDetails.uploadMeasurementSource;
+        }
+        if (networkDetails.route && typeof networkDetails.route === 'object' &&
+            !Array.isArray(networkDetails.route)) {
+            const extraRoute = Object.assign({}, networkDetails.route);
+            speedtestRouteFields.forEach(function(field) {
+                if (extraRoute[field[0]] == null || typeof extraRoute[field[0]] === 'string') {
+                    delete extraRoute[field[0]];
+                }
+            });
+            if (Object.keys(extraRoute).length) {
+                networkDetails.route = extraRoute;
+            } else {
+                delete networkDetails.route;
+            }
+        }
+        if (networkDetails.retransmissionPercent &&
+            typeof networkDetails.retransmissionPercent === 'object' &&
+            !Array.isArray(networkDetails.retransmissionPercent)) {
+            const extraRetransmission = Object.assign({}, networkDetails.retransmissionPercent);
+            if (retransmission || extraRetransmission.download == null) {
+                delete extraRetransmission.download;
+            }
+            if (extraRetransmission.upload == null) {
+                delete extraRetransmission.upload;
+            }
+            if (Object.keys(extraRetransmission).length) {
+                networkDetails.retransmissionPercent = extraRetransmission;
+            } else {
+                delete networkDetails.retransmissionPercent;
+            }
+        }
         addField(
             "{{ lang._('Network details') }}",
-            Object.keys(network).length ? JSON.stringify(network) : ""
+            Object.keys(networkDetails).length ? JSON.stringify(networkDetails) : ""
         );
-        addField("{{ lang._('Warnings') }}", (details.warnings || []).join(" \u2022 "));
-        addField("{{ lang._('Shareable result') }}", row[8]);
+        const warnings = speedtestWarningList(details.warnings);
+        if (warnings) {
+            fields.push(
+                $('<dt>').addClass('opn-result-warning-label').text("{{ lang._('Warnings') }}"),
+                $('<dd>').addClass('opn-result-warning-content').append(warnings)
+            );
+        }
+        const share = speedtestShareUrl(row[8]);
+        if (share) {
+            addField("{{ lang._('Shareable result') }}", share, share);
+        }
         $('#speedtest-result-title').text(
             speedtestProviderName(row[9]) + " \u2014 " + speedtestLocalTimestamp(row[0])
         );
         $('#speedtest-result-fields').empty().append(fields);
+        $('#speedtest-result-raw').text(speedtestRawResult(row));
         const hasTimeline = speedtestRenderActivityChart(
             samples,
             '#opn-result-download',
@@ -2120,81 +3531,247 @@ configctl speedtest serverlist</pre>
         $('#speedtest-result-inspector').show();
     }
 
+    function speedtestRawResult(row) {
+        const names = [
+            'timestamp', 'clientIp', 'serverId', 'serverName', 'country',
+            'downloadMbps', 'uploadMbps', 'latencyMs', 'shareableResult',
+            'provider', 'jitterMs', 'selectionMethod', 'engine', 'details',
+            'packetLossPercent', 'packetLossMethod'
+        ];
+        const record = {};
+        names.forEach(function(name, index) {
+            record[name] = row[index] === undefined ? null : row[index];
+        });
+        if (typeof record.details === 'string' && record.details) {
+            try {
+                record.details = JSON.parse(record.details);
+            } catch (error) {
+                // Preserve malformed legacy data exactly as stored.
+            }
+        }
+        return JSON.stringify(record, null, 2);
+    }
+
+    function speedtestSetResultsColumn(column, visible) {
+        if (!speedtestResultsColumns.has(column)) {
+            return;
+        }
+        if (visible) {
+            speedtestVisibleResultsColumns.add(column);
+        } else {
+            speedtestVisibleResultsColumns.delete(column);
+        }
+        $('[data-speedtest-result-column="' + column + '"]').toggle(Boolean(visible));
+    }
+
+    function speedtestResultCell(column, value, numeric = false) {
+        const cell = $('<td>')
+            .attr('data-speedtest-result-column', column)
+            .text(value)
+            .toggle(speedtestVisibleResultsColumns.has(column));
+        if (numeric) {
+            cell.addClass('is-numeric');
+        }
+        return cell;
+    }
+
+    function speedtestResultNumber(value, unit) {
+        return speedtestHasReading(value)
+            ? Number(value).toFixed(2) + unit
+            : '\u2014';
+    }
+
+    function speedtestUpdateResultsProviders() {
+        const select = $('#speedtest-results-provider');
+        const previous = select.val() || 'all';
+        const providers = [...new Set(speedtestResults.map(function(row) {
+            return speedtestFormat(row[9]).trim();
+        }).filter(Boolean))].sort(function(first, second) {
+            return speedtestFormat(speedtestProviderName(first))
+                .localeCompare(speedtestFormat(speedtestProviderName(second)));
+        });
+        select.empty().append($('<option>').val('all').text("{{ lang._('All networks') }}"));
+        providers.forEach(function(provider) {
+            select.append($('<option>').val(provider).text(speedtestProviderName(provider)));
+        });
+        select.val(providers.includes(previous) ? previous : 'all');
+    }
+
     function speedtestRenderResults(filter) {
-        const term = (filter || "").toLowerCase();
+        const term = speedtestFormat(filter).trim().toLocaleLowerCase();
+        const provider = $('#speedtest-results-provider').val() || 'all';
         const body = $('#speedtest-results-body').empty();
         const rows = speedtestResults.filter(function(row) {
+            if (provider !== 'all' && row[9] !== provider) {
+                return false;
+            }
+            if (!term) {
+                return true;
+            }
             const details = speedtestResultDetails(row);
-            return !term || [
+            return [
                 row.join(" "),
-                JSON.stringify(details)
-            ].join(" ").toLowerCase().indexOf(term) !== -1;
+                speedtestProviderName(row[9]),
+                speedtestResultTarget(row, details),
+                speedtestClientLocation(details.client),
+                speedtestLocalTimestamp(row[0])
+            ].join(" ").toLocaleLowerCase().includes(term);
         });
-        rows.forEach(function(row) {
+        const pages = Math.ceil(rows.length / speedtestResultsPageSize);
+        speedtestResultsPage = Math.max(0, Math.min(speedtestResultsPage, Math.max(0, pages - 1)));
+        const offset = speedtestResultsPage * speedtestResultsPageSize;
+        rows.slice(offset, offset + speedtestResultsPageSize).forEach(function(row) {
             const details = speedtestResultDetails(row);
             const client = details.client || {};
             const location = speedtestClientLocation(client);
+            const resultRow = $('<tr>');
+            const showDetails = function() {
+                body.find('tr').removeClass('is-selected');
+                resultRow.addClass('is-selected');
+                speedtestShowResultDetail(row);
+            };
             const trigger = $('<button>')
                 .addClass('btn btn-xs btn-default')
                 .text("{{ lang._('View') }}")
                 .on('click', function(event) {
                     event.stopPropagation();
-                    speedtestShowResultDetail(row);
+                    showDetails();
                 });
-            $('<tr>')
-                .append($('<td>')
-                    .text(speedtestLocalTimestamp(row[0]))
+            resultRow
+                .append(speedtestResultCell('date', speedtestLocalTimestamp(row[0]))
                     .attr('title', speedtestFormat(row[0]) + " UTC"))
-                .append($('<td>').text(speedtestProviderName(row[9])))
-                .append($('<td>').text(speedtestResultTarget(row, details)))
-                .append($('<td>').text(
-                    [client.ip || row[1], location].filter(function(value) { return value; }).join(" \u2014 ")
+                .append(speedtestResultCell('provider', speedtestProviderName(row[9])))
+                .append(speedtestResultCell('target', speedtestResultTarget(row, details)))
+                .append(speedtestResultCell('client',
+                    [speedtestDetailValue(client.ip, row[1]), location]
+                        .filter(function(value) { return value; }).join(" \u2014 ")
                 ))
-                .append($('<td>').text(parseFloat(row[5] || 0).toFixed(2) + " Mbps"))
-                .append($('<td>').text(parseFloat(row[6] || 0).toFixed(2) + " Mbps"))
-                .append($('<td>').text(parseFloat(row[7] || 0).toFixed(2) + " ms"))
-                .append($('<td>').text(
-                    row[14] === "" ? "\u2014" : parseFloat(row[14]).toFixed(2) + "%"
-                ))
+                .append(speedtestResultCell('download', speedtestResultNumber(row[5], " Mbps"), true))
+                .append(speedtestResultCell('upload', speedtestResultNumber(row[6], " Mbps"), true))
+                .append(speedtestResultCell('latency', speedtestResultNumber(row[7], " ms"), true))
+                .append(speedtestResultCell('jitter', speedtestResultNumber(row[10], " ms"), true))
+                .append(speedtestResultCell('loss', speedtestResultNumber(row[14], "%"), true))
                 .append($('<td>').append(trigger))
-                .on('click', function() {
-                    speedtestShowResultDetail(row);
-                })
+                .on('click', showDetails)
                 .appendTo(body);
         });
+        $('#speedtest-results-empty').text(speedtestResults.length
+            ? "{{ lang._('No measurements match the current filters.') }}"
+            : "{{ lang._('No completed measurements are available.') }}");
         $('#speedtest-results-empty').toggle(rows.length === 0);
+        const count = rows.length
+            ? "{{ lang._('Showing %first% to %last% of %total% measurements') }}"
+                .replace('%first%', String(offset + 1))
+                .replace('%last%', String(Math.min(offset + speedtestResultsPageSize, rows.length)))
+                .replace('%total%', String(rows.length))
+            : "{{ lang._('No matching measurements') }}";
+        $('#speedtest-results-count').text(count);
+        $('#speedtest-results-page').text((pages ? speedtestResultsPage + 1 : 0) + ' / ' + pages);
+        $('#speedtest-results-previous').prop('disabled', speedtestResultsPage === 0);
+        $('#speedtest-results-next').prop('disabled', speedtestResultsPage + 1 >= pages);
     }
 
     function speedtestResultsReload() {
-        ajaxCall(url = "/api/speedtest/service/results/5000", sendData = {}, callback = function(data, status) {
-            if (!Array.isArray(data)) {
-                $('#speedtest-results-body').empty();
-                $('#speedtest-results-empty').show();
+        const sequence = ++speedtestResultsRequestSequence;
+        ajaxCall("/api/speedtest/service/results/5000", {}, function(data, status) {
+            if (sequence !== speedtestResultsRequestSequence) {
                 return;
             }
+            if (status !== 'success' || !Array.isArray(data)) {
+                $('#speedtest-results-error').text(data?.error ||
+                    "{{ lang._('Unable to load measurement history. Reload Results to retry.') }}").show();
+                if (!speedtestResults.length) {
+                    $('#speedtest-results-empty').hide();
+                }
+                return;
+            }
+            $('#speedtest-results-error').hide();
             speedtestResults = data;
+            speedtestUpdateResultsProviders();
             speedtestRenderResults($('#speedtest-results-search').val());
         });
     }
 
+    function speedtestClearHistory() {
+        if ($('#deletelogAct').prop('disabled')) {
+            return;
+        }
+        ++speedtestResultsRequestSequence;
+        ++speedtestStatsRequestSequence;
+        ++speedtestHistoryRequestSequence;
+        $('#deletelogAct').prop('disabled', true);
+        $('#deletelogAct_progress').addClass("fa fa-spinner fa-pulse");
+        ajaxCall("/api/speedtest/service/deletelog", {}, function(data, status) {
+            $('#deletelogAct').prop('disabled', false);
+            $('#deletelogAct_progress').removeClass("fa fa-spinner fa-pulse");
+            if (status !== 'success' || data?.status !== 'ok') {
+                $('#speedtest-results-error').text(data?.error ||
+                    "{{ lang._('Unable to clear measurement history. Retry the request.') }}").show();
+                return;
+            }
+            ++speedtestResultsRequestSequence;
+            $('#speedtest-results-error').hide();
+            speedtestStatReload();
+            speedtestLogReload();
+            speedtestResults = [];
+            speedtestResultsPage = 0;
+            speedtestUpdateResultsProviders();
+            speedtestRenderResults($('#speedtest-results-search').val());
+            $('#speedtest-result-inspector').hide();
+        });
+    }
+
+    function speedtestProviderCapabilities(provider) {
+        const providerId = provider.id || provider.providerId;
+        const labels = {
+            download: "{{ lang._('Download') }}",
+            upload: "{{ lang._('Upload') }}",
+            latency: "{{ lang._('Latency') }}",
+            jitter: "{{ lang._('Jitter') }}",
+            'packet-loss': "{{ lang._('Packet loss') }}"
+        };
+        const container = $('<div>');
+        (provider.capabilities || []).forEach(function(capability) {
+            let label = labels[capability] || capability.replace(/[-_]/g, ' ');
+            let hint = '';
+            if (capability === 'packet-loss') {
+                if (providerId === 'iperf3') {
+                    label = "{{ lang._('Packet loss (UDP)') }}";
+                    hint = "{{ lang._('Packet loss is reported for UDP tests when supplied by iperf3.') }}";
+                } else {
+                    label = "{{ lang._('Packet loss (if reported)') }}";
+                    hint = "{{ lang._('Packet loss is shown only when the client reports it.') }}";
+                }
+            } else if (capability === 'latency' && ['iperf3', 'ndt7'].includes(providerId)) {
+                label = "{{ lang._('Latency (TCP)') }}";
+            } else if (capability === 'latency' && ['cloudflare', 'librespeed'].includes(providerId)) {
+                label = "{{ lang._('Latency (HTTP)') }}";
+            } else if (capability === 'jitter' && providerId === 'iperf3') {
+                hint = "{{ lang._('UDP jitter or variation between TCP connection probes.') }}";
+            } else if (capability === 'jitter' && ['cloudflare', 'librespeed'].includes(providerId)) {
+                hint = "{{ lang._('Variation between HTTP latency probes.') }}";
+            }
+            $('<span>').addClass('opn-provider-capability')
+                .attr('title', hint)
+                .text(label)
+                .appendTo(container);
+        });
+        return container;
+    }
+
     function speedtestAboutProviderUse(component) {
         if (!component.enabled) {
-            if (component.requiresConsent && !component.consented) {
-                return "{{ lang._('Not used: provider is disabled and requires agreement.') }}";
-            }
-            return "{{ lang._('Not used: provider is disabled.') }}";
+            return '';
         }
         if (component.status !== "available") {
-            return "{{ lang._('Enabled, but its measurement client is unavailable.') }}";
+            return "{{ lang._('The measurement client is unavailable. Retry setup in Providers.') }}";
         }
-        const activeServers = Number(component.activeServers || 0);
-        if (activeServers > 0) {
-            return activeServers + " {{ lang._('active target(s); this engine can be selected.') }}";
+        if (Number(component.activeServers || 0) === 0) {
+            return component.providerId === "iperf3"
+                ? "{{ lang._('Add an operator-managed target before using iperf3.') }}"
+                : "{{ lang._('No target is currently selectable. Review the server and endpoint catalog.') }}";
         }
-        if (component.providerId === "iperf3") {
-            return "{{ lang._('Client detected; configure an operator-managed target before use.') }}";
-        }
-        return "{{ lang._('Enabled, but no target is currently selectable.') }}";
+        return '';
     }
 
     function speedtestAboutReload() {
@@ -2222,9 +3799,6 @@ configctl speedtest serverlist</pre>
             $('#speedtest-about-clients').toggle(clients.length > 0);
             const body = $('#speedtest-about-dependencies').empty();
             clients.forEach(function(component) {
-                const available = component.status === "available";
-                const enabled = component.enabled;
-                const state = !enabled ? "disabled" : (available ? "available" : "unavailable");
                 const name = component.website
                     ? $('<a>')
                         .attr('href', component.website)
@@ -2232,29 +3806,17 @@ configctl speedtest serverlist</pre>
                         .attr('rel', 'noopener noreferrer')
                         .text(component.name)
                     : $('<span>').text(component.name);
-                const use = $('<div>')
-                    .append($('<div>').text(component.role || ""))
-                    .append(
-                        $('<small>')
-                            .addClass('text-muted')
-                            .css('display', 'block')
-                            .text(speedtestAboutProviderUse(component))
+                const capabilities = $('<td>').append(speedtestProviderCapabilities(component));
+                const note = speedtestAboutProviderUse(component);
+                if (note) {
+                    capabilities.append(
+                        $('<small>').addClass('text-muted').css('display', 'block').text(note)
                     );
+                }
                 $('<tr>')
                     .append($('<td>').append(name))
                     .append($('<td>').text(component.version || "\u2014"))
-                    .append($('<td>').append(use))
-                    .append(
-                        $('<td>').append(
-                            $('<span>')
-                                .addClass('label ' + (
-                                    enabled && available
-                                        ? 'label-success'
-                                        : (!enabled ? 'label-default' : 'label-danger')
-                                ))
-                                .text(state)
-                        )
-                    )
+                    .append(capabilities)
                     .appendTo(body);
             });
             $('#speedtest-about-loading').hide();
@@ -2262,40 +3824,33 @@ configctl speedtest serverlist</pre>
         });
     }
 
-    function speedtestProviderPackageButton(provider, action, label, icon) {
+    function speedtestProviderPackageButton(provider, label, icon) {
         return $('<button>')
-            .addClass('btn btn-default btn-sm')
+            .addClass('btn btn-default btn-sm speedtest-provider-retry')
             .attr('type', 'button')
+            .prop('disabled', speedtestProviderBusy.size > 0 || !speedtestSettingsReady)
             .css('margin-right', '0.4rem')
             .text(label + ' ')
             .append($('<i>').addClass(icon))
             .on('click', function() {
+                if (speedtestProviderBusy.size) {
+                    return;
+                }
                 const button = $(this);
-                const status = $('#speedtest-provider-install-status').hide();
+                speedtestSetProviderBusy(provider.id, true);
                 button.prop('disabled', true).find('i').attr('class', 'fa fa-spinner fa-pulse');
-                ajaxCall(
-                    url = "/api/speedtest/service/" + action + "/" +
-                        encodeURIComponent(provider.dependency.installProvider),
-                    sendData = {},
-                    callback = function(result, requestStatus) {
-                        button.prop('disabled', false).find('i').attr('class', icon);
-                        const error = result?.error || (requestStatus !== 'success' || !result
-                            ? "{{ lang._('Unable to update the provider dependency.') }}"
-                            : '');
-                        status
-                            .removeClass('alert-info alert-success alert-danger')
-                            .addClass(error ? 'alert-danger' : 'alert-success')
-                            .text(error || (typeof result === "string"
-                                ? result
-                                : "{{ lang._('Provider dependency updated.') }}"))
-                            .show();
-                        if (!error) {
-                            speedtestReloadProviders();
-                            speedtestServerlistReload();
-                            speedtestAboutReload();
+                speedtestReconcileProviderDependency(provider.id, function() {
+                    speedtestReloadProviders(function(data) {
+                        speedtestSetProviderBusy(provider.id, false);
+                        if (data) {
+                            data.providers.forEach(function(item) {
+                                speedtestSyncProviderControls(item.id, item.enabled);
+                            });
                         }
-                    }
-                );
+                    });
+                    speedtestServerlistReload();
+                    speedtestAboutReload();
+                });
             });
     }
 
@@ -2339,7 +3894,7 @@ configctl speedtest serverlist</pre>
 
     function speedtestProviderConsentWarning(provider) {
         if (provider.id === 'ookla') {
-            return "{{ lang._('The official Speedtest.net CLI is personal, non-commercial software, and its EULA restricts use on routers and other network devices. Only continue if those terms permit use on this firewall.') }}";
+            return "{{ lang._('The official Speedtest.net CLI EULA prohibits use on routers, modems, and other non-personal computers. Only continue if you have permission to use it on this firewall.') }}";
         }
         if (provider.id === 'ndt7') {
             return "{{ lang._('M-Lab publishes NDT7 measurement data and the firewall public IP under its CC0 policy. Published data cannot be recalled, and M-Lab recommends no more than four automated tests per day.') }}";
@@ -2364,16 +3919,19 @@ configctl speedtest serverlist</pre>
         const links = $('<p>');
         [
             ["{{ lang._('Provider website') }}", profile.website || provider.website],
+            ["{{ lang._('Documentation') }}", profile.documentation],
             ["{{ lang._('Terms / EULA') }}", profile.terms],
-            ["{{ lang._('Privacy policy') }}", profile.privacy]
+            ["{{ lang._('Privacy policy') }}", profile.privacy],
+            ["{{ lang._('Speedtest README') }}", speedtestProviderGuideUrl(provider)]
         ].forEach(function(link) {
-            if (!link[1]) {
+            const url = speedtestShareUrl(link[1]);
+            if (!url) {
                 return;
             }
             $('<a>')
                 .addClass('btn btn-default btn-sm')
                 .css('margin-right', '0.5rem')
-                .attr('href', link[1])
+                .attr('href', url)
                 .attr('target', '_blank')
                 .attr('rel', 'noopener noreferrer')
                 .text(link[0] + " ")
@@ -2386,6 +3944,7 @@ configctl speedtest serverlist</pre>
             .appendTo(message);
         BootstrapDialog.show({
             type: BootstrapDialog.TYPE_WARNING,
+            cssClass: 'opn-provider-consent-dialog',
             title: "{{ lang._('Required agreement') }}: " + provider.label,
             message: message,
             closable: false,
@@ -2420,7 +3979,74 @@ configctl speedtest serverlist</pre>
         if (!control) {
             return;
         }
-        control.prop('checked', Boolean(enabled)).prop('disabled', false);
+        control.prop('checked', Boolean(enabled));
+    }
+
+    function speedtestSyncProviderControls(providerId, enabled) {
+        $('[data-speedtest-provider-toggle="' + providerId + '"]')
+            .prop('checked', Boolean(enabled))
+            .next('span').text(enabled ? "{{ lang._('On') }}" : "{{ lang._('Off') }}");
+        $('[id="speedtest.' + providerId + 'Enabled"]')
+            .prop('checked', Boolean(enabled));
+    }
+
+    function speedtestApplyProviderBusy() {
+        const busy = speedtestProviderBusy.size > 0 || !speedtestSettingsReady;
+        $('[data-speedtest-provider-toggle], .speedtest-provider-reset, .speedtest-provider-retry')
+            .prop('disabled', busy);
+        speedtestProviders.forEach(function(provider) {
+            $('[id="speedtest.' + provider.id + 'Enabled"]').prop('disabled', busy);
+        });
+    }
+
+    function speedtestSetProviderBusy(providerId, busy) {
+        if (busy) {
+            speedtestProviderBusy.add(providerId);
+            speedtestRunFailure = '';
+        } else {
+            speedtestProviderBusy.delete(providerId);
+        }
+        speedtestApplyProviderBusy();
+        speedtestSyncRunControls();
+    }
+
+    function speedtestProviderFeedback(providerId) {
+        const container = $('[data-provider-settings="' + providerId + '"] .opn-provider-config');
+        let feedback = container.find('.opn-provider-feedback').first();
+        if (!feedback.length) {
+            feedback = $('<div>').addClass('alert opn-provider-feedback')
+                .attr('role', 'status').attr('aria-live', 'polite')
+                .hide().appendTo(container);
+        }
+        return feedback;
+    }
+
+    function speedtestResetProviderUrl(providerId, fieldId, feedback) {
+        if (speedtestProviderBusy.size || !speedtestSettingsReady) {
+            feedback.removeClass('alert-info alert-success alert-danger').addClass('alert-warning')
+                .text("{{ lang._('Wait for the current provider update to finish.') }}").show();
+            return;
+        }
+        const state = speedtestAutosaveFields.get('speedtest.' + fieldId);
+        if (!state || !state.url || speedtestProviderUrlFields[providerId] !== state.url) {
+            feedback.removeClass('alert-info alert-success alert-warning').addClass('alert-danger')
+                .text("{{ lang._('Unable to find the provider URL field.') }}").show();
+            return;
+        }
+        feedback.removeClass('alert-success alert-warning alert-danger').addClass('alert-info')
+            .text("{{ lang._('Restoring the official provider URL...') }}").show();
+        state.revision += 1;
+        state.dirty = true;
+        state.error = null;
+        const job = {
+            kind:'reset', group:state.group, state:state, revision:state.revision,
+            provider:providerId, fieldId:fieldId, feedback:feedback, previous:speedtestAutosaveValue(state)
+        };
+        speedtestAutosaveQueue.set(state.id, job);
+        state.control.prop('disabled', true);
+        speedtestSetProviderBusy(providerId, true);
+        speedtestAutosaveRender(state.group);
+        speedtestAutosavePump();
     }
 
     function speedtestProviderToggle(provider, enabled, acceptedConsent = false, options = {}) {
@@ -2430,39 +4056,50 @@ configctl speedtest serverlist</pre>
         ajaxCall(endpoint, acceptedConsent ? {acceptConsent: '1'} : {}, function(result, status) {
             if (status !== 'success' || result?.result !== 'saved') {
                 $('#speedtest-provider-install-status')
-                    .removeClass('alert-info alert-success').addClass('alert-danger')
+                    .removeClass('alert-info alert-success alert-warning').addClass('alert-danger')
                     .text(result?.error || "{{ lang._('Unable to update provider state.') }}")
                     .show();
                 speedtestProviderRestoreControl(control, provider.enabled);
-                speedtestReloadProviders();
-                if (!options.keepForms) {
-                    speedtestLoadSettingsForms();
-                }
+                speedtestSyncProviderControls(provider.id, provider.enabled);
+                speedtestReloadProviders(function() {
+                    speedtestSetProviderBusy(provider.id, false);
+                    const latest = speedtestProviderById(provider.id);
+                    if (latest) {
+                        speedtestSyncProviderControls(provider.id, latest.enabled);
+                    }
+                });
                 return;
             }
             provider.enabled = Boolean(enabled);
-            if (acceptedConsent) {
+            if (acceptedConsent && provider.requiresConsent) {
                 provider.consented = true;
             }
+            speedtestSyncProviderControls(provider.id, provider.enabled);
             speedtestReconcileProviderDependency(provider.id, function() {
-                speedtestReloadProviders();
+                speedtestReloadProviders(function() {
+                    speedtestSetProviderBusy(provider.id, false);
+                    const latest = speedtestProviderById(provider.id);
+                    if (latest) {
+                        speedtestSyncProviderControls(provider.id, latest.enabled);
+                    }
+                    if (options.complete) {
+                        options.complete();
+                    }
+                });
                 speedtestRefreshServers(true);
                 speedtestServerlistReload();
                 speedtestAboutReload();
-                if (options.keepForms) {
-                    speedtestProviderRestoreControl(control, provider.enabled);
-                } else {
-                    speedtestLoadSettingsForms();
-                }
-                if (options.complete) {
-                    options.complete();
-                }
             });
         });
     }
 
     function speedtestProviderChange(provider, enabled, options = {}) {
-        if (provider.requiresConsent && !provider.consented && enabled) {
+        if (speedtestProviderBusy.size) {
+            speedtestProviderRestoreControl(options.control, provider.enabled);
+            return;
+        }
+        speedtestSetProviderBusy(provider.id, true);
+        if (enabled && !provider.enabled) {
             speedtestProviderConsentDialog(
                 provider,
                 function() {
@@ -2470,6 +4107,8 @@ configctl speedtest serverlist</pre>
                 },
                 function() {
                     speedtestProviderRestoreControl(options.control, provider.enabled);
+                    speedtestSyncProviderControls(provider.id, provider.enabled);
+                    speedtestSetProviderBusy(provider.id, false);
                     if (options.onDisagree) {
                         options.onDisagree();
                     }
@@ -2481,19 +4120,27 @@ configctl speedtest serverlist</pre>
     }
 
     function speedtestBindProviderFormToggles() {
-        ['cloudflare', 'librespeed', 'ookla', 'ndt7', 'iperf3'].forEach(function(providerId) {
+        speedtestProviders.forEach(function(provider) {
+            const providerId = provider.id;
             $('[id="speedtest.' + providerId + 'Enabled"]')
                 .off('change.speedtestProvider')
                 .on('change.speedtestProvider', function() {
+                    if (speedtestSettingsMapping || !speedtestSettingsReady) {
+                        return;
+                    }
                     const provider = speedtestProviderById(providerId);
                     const control = $(this).prop('disabled', true);
                     if (!provider) {
                         speedtestProviderRestoreControl(control, false);
+                        control.prop('disabled', false);
+                        $('#speedtest-provider-install-status')
+                            .removeClass('alert-info alert-success alert-warning').addClass('alert-danger')
+                            .text("{{ lang._('Unable to find the provider. Reload the page and retry.') }}")
+                            .show();
                         return;
                     }
                     speedtestProviderChange(provider, this.checked, {
-                        control: control,
-                        keepForms: true
+                        control: control
                     });
                 });
         });
@@ -2502,65 +4149,118 @@ configctl speedtest serverlist</pre>
     function speedtestReconcileProviderDependency(
         providerId, callback, feedback = $('#speedtest-provider-install-status')
     ) {
-        feedback.hide().removeClass('alert-info alert-success alert-danger');
-        ajaxCall("/api/speedtest/service/providerlist", {}, function(data, status) {
-            if (status !== 'success' || !Array.isArray(data?.providers)) {
-                feedback.addClass('alert-danger')
-                    .text(data?.error || "{{ lang._('Unable to check the provider dependency.') }}")
-                    .show();
-                callback();
-                return;
+        feedback.hide().removeClass('alert-info alert-success alert-warning alert-danger');
+        let installed = false;
+        let removed = false;
+        let lastMessage = '';
+        function finish(success, message, level) {
+            if (message) {
+                feedback.removeClass('alert-info alert-success alert-warning alert-danger')
+                    .addClass(level || (success ? 'alert-success' : 'alert-danger'))
+                    .text(message).show();
+            } else {
+                feedback.hide().removeClass('alert-info');
             }
-            const provider = data.providers.find(function(item) {
-                return item.id === providerId;
-            });
-            const dependency = provider && provider.dependency;
-            let action = "";
-            let activity = "";
-            if (dependency && dependency.installRequired) {
-                action = "installprovider";
-                activity = "{{ lang._('Installing the client required by the enabled provider...') }}";
-            } else if (dependency && dependency.removeAllowed) {
-                action = "removeprovider";
-                activity = "{{ lang._('Removing the client no longer needed by any enabled provider...') }}";
-            }
-            if (!action) {
-                callback();
-                return;
-            }
-            feedback.addClass('alert-info').text(activity).show();
-            ajaxCall(
-                "/api/speedtest/service/" + action + "/" +
-                    encodeURIComponent(dependency.installProvider),
-                {},
-                function(result, requestStatus) {
-                    const failed = requestStatus !== 'success' || !result ||
-                        result.error || result.result === "failed";
-                    feedback
-                        .removeClass('alert-info')
-                        .addClass(failed ? 'alert-danger' : 'alert-success')
-                        .text(failed
-                            ? result?.error ||
-                                "{{ lang._('Unable to update the provider dependency.') }}"
-                            : (typeof result === "string"
-                                ? result
-                                : "{{ lang._('Provider dependency updated.') }}"));
-                    callback();
+            callback(success);
+        }
+        function check() {
+            ajaxCall("/api/speedtest/service/providerlist", {}, function(data, status) {
+                if (status !== 'success' || !Array.isArray(data?.providers)) {
+                    finish(false, data?.error ||
+                        "{{ lang._('Unable to check the provider dependency.') }}");
+                    return;
                 }
-            );
-        });
+                const provider = data.providers.find(function(item) {
+                    return item.id === providerId;
+                });
+                if (!provider) {
+                    finish(false, "{{ lang._('Provider not found while checking its client. Reload and retry.') }}");
+                    return;
+                }
+                const dependency = provider.dependency || {};
+                let action = '';
+                let activity = '';
+                if (dependency.installRequired) {
+                    if (installed) {
+                        finish(false,
+                            "{{ lang._('Client setup completed, but the client is still unavailable. Review the installation and retry.') }}" +
+                            (provider.message ? ' ' + provider.message : ''));
+                        return;
+                    }
+                    installed = true;
+                    action = 'installprovider';
+                    activity = "{{ lang._('Installing the client required by the enabled provider...') }}";
+                } else if (dependency.removeAllowed && !removed) {
+                    removed = true;
+                    action = 'removeprovider';
+                    activity = "{{ lang._('Removing an unused client installed by Speedtest...') }}";
+                } else if (dependency.removeAllowed && removed) {
+                    finish(false,
+                        "{{ lang._('The client remains installed; it may be needed by another package.') }}" +
+                        (lastMessage ? ' ' + lastMessage : ''),
+                        'alert-warning');
+                    return;
+                } else {
+                    if (provider.enabled && !provider.available) {
+                        finish(false, provider.message ||
+                            "{{ lang._('The enabled provider is unavailable. Review its client and retry.') }}");
+                    } else {
+                        finish(true, lastMessage);
+                    }
+                    return;
+                }
+                feedback.removeClass('alert-success alert-warning alert-danger')
+                    .addClass('alert-info').text(activity).show();
+                ajaxCall(
+                    "/api/speedtest/service/" + action + "/" + encodeURIComponent(provider.id),
+                    {},
+                    function(result, requestStatus) {
+                        if (requestStatus !== 'success' || !result ||
+                            result.error || result.result !== 'ok') {
+                            finish(false, result?.error || result?.message ||
+                                "{{ lang._('Unable to update the provider dependency.') }}");
+                            return;
+                        }
+                        lastMessage = result.message || '';
+                        check();
+                    }
+                );
+            });
+        }
+        check();
+    }
+
+    function speedtestProviderGuideUrl(provider) {
+        const sections = new Map([
+            ['cloudflare', 'cloudflare'],
+            ['librespeed', 'librespeed'],
+            ['ookla', 'speedtestnet-ookla'],
+            ['ndt7', 'm-lab-ndt7'],
+            ['iperf3', 'iperf3']
+        ]);
+        return 'https://github.com/blackoutsecure/plugins/blob/full-speedtest-parity/' +
+            'benchmarks/speedtest/README.md#' + (sections.get(provider.id) || 'providers');
     }
 
     function speedtestRenderProviderProfile(provider) {
         const profile = provider.profile || {};
+        const dependency = provider.dependency || {};
+        const identity = [
+            profile.operator,
+            dependency.package ? "{{ lang._('Native client') }}" : "{{ lang._('Built-in engine') }}"
+        ].filter(function(value) { return value; }).join(" \u2022 ");
         $('#speedtest-provider-description-' + provider.id)
-            .text(profile.trust || profile.data || "");
+            .text([identity, profile.trust || profile.data].filter(function(value) {
+                return value;
+            }).join(" \u2014 "));
         const links = $('#speedtest-provider-links-' + provider.id).empty();
         [
-            ["{{ lang._('Website') }}", profile.website || provider.website],
+            ["{{ lang._('Official site') }}", profile.website || provider.website],
+            ["{{ lang._('Documentation') }}", profile.documentation],
             ["{{ lang._('Source') }}", profile.source],
             ["{{ lang._('Privacy / policy') }}", profile.privacy],
-            ["{{ lang._('Terms') }}", profile.terms]
+            ["{{ lang._('Terms') }}", profile.terms],
+            ["{{ lang._('Information / README') }}", speedtestProviderGuideUrl(provider)]
         ].forEach(function(link) {
             if (link[1]) {
                 $('<a>')
@@ -2571,6 +4271,12 @@ configctl speedtest serverlist</pre>
                     .appendTo(links);
             }
         });
+        const capabilities = $('#speedtest-provider-capabilities-' + provider.id).empty();
+        if (Array.isArray(provider.capabilities) && provider.capabilities.length) {
+            capabilities.append(speedtestProviderCapabilities(provider));
+        } else {
+            capabilities.text("{{ lang._('No capabilities are listed.') }}");
+        }
         const consent = $('#speedtest-provider-consent-status-' + provider.id).empty();
         if (provider.requiresConsent) {
             consent.append(
@@ -2590,35 +4296,35 @@ configctl speedtest serverlist</pre>
         const providers = Array.isArray(data.providers) ? data.providers : [];
         if (!providers.length) {
             $('<tr>').append(
-                $('<td>').attr('colspan', 6).addClass('text-muted')
-                    .text("{{ lang._('No provider status is available.') }}")
+                $('<td>').attr('colspan', 3).addClass('text-muted')
+                    .text("{{ lang._('No providers are available.') }}")
             ).appendTo(body);
             return;
         }
         providers.forEach(function(provider) {
-            const profile = provider.profile || {};
-            const dependency = provider.dependency || {};
             const name = $('<td>').addClass('provider-name')
-                .append($('<strong>').text(provider.label))
-                .append($('<small>').text([
-                    profile.operator ? "\u00a9 " + profile.operator : "",
-                    data.selectionMode === 'preferred' && provider.preferred
-                        ? "{{ lang._('Default network') }}"
-                        : "",
-                    dependency.package
-                        ? (dependency.available
-                            ? "{{ lang._('Client available') }}"
-                            : "{{ lang._('Client required when enabled') }}")
-                        : "{{ lang._('Built into this plugin') }}",
-                    provider.source || ""
-                ].filter(function(value) { return value; }).join(" \u2022 ")));
+                .append(
+                    $('<a>').attr('href', '#speedtest-provider-settings-' + provider.id)
+                        .attr('data-speedtest-settings-provider', provider.id)
+                        .text(provider.label)
+                );
+            if (data.selectionMode === 'preferred' && provider.preferred) {
+                name.append($('<small>').text("{{ lang._('Default network') }}"));
+            }
+            if (provider.enabled && !provider.available) {
+                name.append($('<small>').addClass('text-danger')
+                    .text(provider.message ||
+                        "{{ lang._('The measurement client is unavailable; retry setup below.') }}"));
+            }
             const enabled = $('<td>').append(
                 $('<label>').addClass('opn-provider-switch')
                     .append(
                         $('<input>')
                             .attr('type', 'checkbox')
                             .attr('aria-label', provider.label)
+                            .attr('data-speedtest-provider-toggle', provider.id)
                             .prop('checked', Boolean(provider.enabled))
+                            .prop('disabled', speedtestProviderBusy.size > 0)
                             .attr(
                                 'title',
                                 provider.requiresConsent && !provider.consented
@@ -2636,41 +4342,10 @@ configctl speedtest serverlist</pre>
                         provider.enabled ? "{{ lang._('On') }}" : "{{ lang._('Off') }}"
                     ))
             );
-            const status = $('<td>').append(
-                $('<span>')
-                    .addClass('label ' + (
-                        provider.enabled && provider.available
-                            ? 'label-success'
-                            : provider.enabled
-                                ? 'label-danger'
-                                : 'label-default'
-                    ))
-                    .text(
-                        provider.enabled && provider.available
-                            ? "{{ lang._('Available') }}"
-                            : provider.enabled
-                                ? "{{ lang._('Unavailable') }}"
-                                : "{{ lang._('Disabled') }}"
-                    )
-            ).append($('<div>').addClass('text-muted small')
-                .text(provider.message || ""));
-            const capabilities = $('<td>');
-            (provider.capabilities || []).forEach(function(capability) {
-                $('<span>')
-                    .addClass('opn-provider-capability')
-                    .text(capability.replace(/[-_]/g, " "))
-                    .appendTo(capabilities);
-            });
-            const refreshed = Number(data.catalogUpdatedAt || speedtestSettings.lastRefresh || 0);
-            const targetSummary = [
+            const targets = $('<td>').text(
                 (provider.activeServers || 0) + " / " +
-                    (provider.configuredServers || 0) + " {{ lang._('targets active') }}",
-                refreshed
-                    ? "{{ lang._('Catalog checked') }} " +
-                        new Date(refreshed * 1000).toLocaleString()
-                    : "{{ lang._('Catalog not checked yet') }}"
-            ].join(" \u2014 ");
-            const targets = $('<td>').text(targetSummary);
+                    (provider.configuredServers || 0) + " {{ lang._('selectable') }}"
+            );
             if (provider.enabled && provider.supportsPublicDiscovery) {
                 targets.append(
                     $('<button>')
@@ -2680,50 +4355,10 @@ configctl speedtest serverlist</pre>
                         .text("{{ lang._('Check updates') }}")
                 );
             }
-            targets.append(
-                $('<button>')
-                    .addClass('btn btn-link btn-xs')
-                    .attr('type', 'button')
-                    .attr('data-speedtest-settings-provider', provider.id)
-                    .text("{{ lang._('Configure') }}")
-            );
-            const facts = $('<td>').append(
-                $('<details>').addClass('opn-provider-facts')
-                    .append($('<summary>').text("{{ lang._('View provider facts') }}"))
-                    .append(
-                        $('<dl>')
-                            .append($('<dt>').text("{{ lang._('Operator') }}"))
-                            .append($('<dd>').text(profile.operator || ""))
-                            .append($('<dt>').text("{{ lang._('History') }}"))
-                            .append($('<dd>').text(profile.since || ""))
-                            .append($('<dt>').text("{{ lang._('Discovery') }}"))
-                            .append($('<dd>').text(profile.discovery || ""))
-                            .append($('<dt>').text("{{ lang._('License') }}"))
-                            .append($('<dd>').text(profile.license || ""))
-                            .append($('<dt>').text("{{ lang._('Data') }}"))
-                            .append($('<dd>').text(profile.data || ""))
-                            .append($('<dt>').text("{{ lang._('Trust note') }}"))
-                            .append($('<dd>').text(profile.trust || ""))
-                            .append($('<dt>').text("{{ lang._('Source') }}"))
-                            .append(
-                                $('<dd>').append(
-                                    profile.source
-                                        ? $('<a>').attr('href', profile.source)
-                                            .attr('target', '_blank')
-                                            .attr('rel', 'noopener noreferrer')
-                                            .text("{{ lang._('Official source') }}")
-                                        : $('<span>').text("\u2014")
-                                )
-                            )
-                    )
-            );
             $('<tr>')
                 .append(name)
                 .append(enabled)
-                .append(status)
-                .append(capabilities)
                 .append(targets)
-                .append(facts)
                 .appendTo(body);
             speedtestRenderProviderProfile(provider);
         });
@@ -2761,7 +4396,7 @@ configctl speedtest serverlist</pre>
             } else if (totalTargets === 0 && provider.supportsPublicDiscovery) {
                 note = "{{ lang._('No catalog records yet; use Check provider catalog updates.') }}";
             } else if (totalTargets === 0 && provider.supportsCustomServers) {
-                note = "{{ lang._('Operator-managed provider; add a target in Custom target editor.') }}";
+                note = "{{ lang._('Operator-managed provider; add a server or endpoint in the custom editor.') }}";
             } else {
                 note = provider.activeServers
                     ? "{{ lang._('Provider and targets are available for measurement selection.') }}"
@@ -2803,8 +4438,25 @@ configctl speedtest serverlist</pre>
         });
     }
 
+    function speedtestRenderCatalogUpdated(timestamp) {
+        const value = Number(timestamp || 0);
+        const date = new Date(value * 1000);
+        $('#speedtest-catalog-last-updated').text(
+            value > 0 && !Number.isNaN(date.getTime())
+                ? "{{ lang._('Last catalog update (any provider):') }} " + date.toLocaleString()
+                : "{{ lang._('No catalog update recorded yet.') }}"
+        );
+    }
+
     function speedtestRenderProviderStatus(data) {
+        const previousTargets = speedtestSelectableSignature();
         speedtestProviders = data.providers;
+        speedtestProviderLoadState = 'ready';
+        speedtestProviderLoadError = '';
+        if (previousTargets !== speedtestSelectableSignature()) {
+            speedtestRunFailure = '';
+        }
+        speedtestRenderCatalogUpdated(data.catalogUpdatedAt);
         speedtestPopulateTargetProviderFilter();
         speedtestRenderTargetProviderSummary();
         const select = $('#speedtest-provider');
@@ -2816,21 +4468,21 @@ configctl speedtest serverlist</pre>
             if (dependency.installRequired) {
                 speedtestProviderPackageButton(
                     provider,
-                    "installprovider",
-                    "{{ lang._('Install required client') }}" +
+                    "{{ lang._('Retry client installation') }}" +
                         " {{ lang._('for') }} " + provider.label,
                     "fa fa-download"
                 ).appendTo(installs);
             } else if (dependency.removeAllowed) {
                 speedtestProviderPackageButton(
                     provider,
-                    "removeprovider",
-                    "{{ lang._('Remove') }} " + dependency.package +
-                        " {{ lang._('installed by Speedtest') }}",
+                    "{{ lang._('Retry unused-client cleanup for') }} " + dependency.package,
                     "fa fa-trash"
                 ).appendTo(installs);
             }
             const available = provider.enabled && provider.available;
+            if (!speedtestProviderBusy.size) {
+                speedtestSyncProviderControls(provider.id, provider.enabled);
+            }
             const suffix = provider.enabled ? "{{ lang._('unavailable') }}" : "{{ lang._('disabled') }}";
             $('<option>')
                 .val(provider.id)
@@ -2852,26 +4504,41 @@ configctl speedtest serverlist</pre>
         select.val(preserve ? previous : 'auto');
         speedtestRenderServers();
         speedtestBindProviderFormToggles();
-        const available = speedtestHasProvider();
-        $('#speedtest-provider-loading')
-            .removeClass('alert-info alert-danger').addClass('alert-warning')
-            .text("{{ lang._('No measurement provider is available. Review providers in Settings.') }}")
-            .toggle(!available);
+        speedtestApplyProviderBusy();
         speedtestSyncRunControls();
     }
 
-    function speedtestReloadProviders() {
+    function speedtestReloadProviders(callback) {
+        const sequence = ++speedtestProviderLoadSequence;
+        speedtestProviderLoadState = 'loading';
+        speedtestProviderLoadError = '';
+        speedtestSyncRunControls();
         ajaxCall("/api/speedtest/service/providerlist", {}, function(data, status) {
+            if (sequence !== speedtestProviderLoadSequence) {
+                if (callback) {
+                    callback(null);
+                }
+                return;
+            }
             if (status !== 'success' || !Array.isArray(data?.providers)) {
-                const message = data?.error || "{{ lang._('Unable to load measurement providers.') }}";
-                $('#speedtest-provider-loading').removeClass('alert-info alert-warning')
-                    .addClass('alert-danger').text(message).show();
+                const message = typeof data?.error === 'string' && data.error
+                    ? data.error
+                    : "{{ lang._('Unable to load measurement providers. Reload the page and retry.') }}";
+                speedtestProviderLoadState = 'error';
+                speedtestProviderLoadError = message;
                 $('#speedtest-provider-overview-body').empty().append(
-                    $('<tr>').append($('<td>').attr('colspan', 6).text(message))
+                    $('<tr>').append($('<td>').attr('colspan', 3).text(message))
                 );
+                speedtestSyncRunControls();
+                if (callback) {
+                    callback(null);
+                }
                 return;
             }
             speedtestRenderProviderStatus(data);
+            if (callback) {
+                callback(data);
+            }
         });
     }
 
@@ -2888,8 +4555,12 @@ configctl speedtest serverlist</pre>
                 : "{{ lang._('Best target in this network') }}"
         ).appendTo(select);
         const groups = {};
-        speedtestServers.forEach(function(server) {
+        speedtestSelectableServers().forEach(function(server) {
             if (selectedProvider !== 'auto' && server.provider !== selectedProvider) {
+                return;
+            }
+            const serverKey = server.uuid || server.serverId || server.id;
+            if (!serverKey) {
                 return;
             }
             if (!groups[server.provider]) {
@@ -2901,7 +4572,6 @@ configctl speedtest serverlist</pre>
             const parts = [server.name, server.location, server.country].filter(function(value) {
                 return value;
             });
-            const serverKey = server.uuid || server.serverId || 'auto';
             $('<option>')
                 .val(serverKey)
                 .attr('data-provider', server.provider)
@@ -2909,22 +4579,79 @@ configctl speedtest serverlist</pre>
                 .prop('selected', serverKey === previousKey && server.provider === previousProvider)
                 .appendTo(groups[server.provider]);
         });
+        speedtestSyncRunControls();
     }
 
     function speedtestServerlistReload() {
+        const sequence = ++speedtestServerLoadSequence;
+        speedtestServerLoadState = 'loading';
+        speedtestServerLoadError = '';
         $('#speedtest-server').attr('aria-busy', 'true');
+        speedtestSyncRunControls();
         ajaxCall("/api/speedtest/service/serverlist/all", {}, function(data, status) {
+            if (sequence !== speedtestServerLoadSequence) {
+                return;
+            }
             $('#speedtest-server').removeAttr('aria-busy');
             const loaded = status === 'success' && Array.isArray(data);
+            const previousTargets = speedtestSelectableSignature();
+            speedtestServerLoadState = loaded ? 'ready' : 'error';
+            speedtestServerLoadError = loaded ? '' :
+                (typeof data?.error === 'string' && data.error
+                    ? data.error
+                    : "{{ lang._('Unable to load measurement targets. Reload the page and retry.') }}");
             speedtestServers = loaded ? data : [];
+            if (loaded && previousTargets !== speedtestSelectableSignature()) {
+                speedtestRunFailure = '';
+            }
             speedtestRenderServers();
-            $('#speedtest-target-load-error').text(
-                loaded ? '' : (data?.error || "{{ lang._('Unable to load measurement targets.') }}")
-            ).toggle(!loaded);
         });
     }
 
+    function speedtestIsTargetMutation(settings) {
+        return String(settings?.type || settings?.method || '').toUpperCase() === 'POST' &&
+            /^(?:https?:\/\/[^/]+)?\/api\/speedtest\/settings\/(?:add_server|set_server|del_server|toggle_server|toggle_public_server|toggle_target)(?:\/|\?|$)/i
+                .test(settings?.url || '');
+    }
+
+    function speedtestTargetMutationStarted() {
+        speedtestTargetMutations += 1;
+        speedtestRunFailure = '';
+        speedtestServerLoadSequence += 1;
+        speedtestServerLoadState = 'loading';
+        speedtestSyncRunControls();
+    }
+
+    function speedtestTargetMutationFinished() {
+        if (speedtestTargetMutations > 0) {
+            speedtestTargetMutations -= 1;
+            if (!speedtestTargetMutations) {
+                speedtestServerlistReload();
+            }
+        }
+    }
+
+    function speedtestBindTargetMutations() {
+        $(document).off('ajaxSend.speedtestTargets ajaxComplete.speedtestTargets')
+            .on('ajaxSend.speedtestTargets', function(event, xhr, settings) {
+                if (speedtestIsTargetMutation(settings)) {
+                    speedtestTargetMutationStarted();
+                }
+            }).on('ajaxComplete.speedtestTargets', function(event, xhr, settings) {
+                if (speedtestIsTargetMutation(settings)) {
+                    speedtestTargetMutationFinished();
+                }
+            });
+    }
+
     function speedtestRefreshServers(automatic, provider = "all") {
+        const feedback = provider === 'all'
+            ? $('#speedtest-refresh-status')
+            : $('#speedtest-provider-refresh-status');
+        if (!automatic) {
+            feedback.removeClass('alert-success alert-warning').addClass('alert-info')
+                .text("{{ lang._('Checking the server catalog...') }}").show();
+        }
         $('#refreshServersAct_progress').addClass('fa fa-spinner fa-pulse');
         ajaxCall(
             url = "/api/speedtest/settings/refresh_servers/" +
@@ -2932,32 +4659,61 @@ configctl speedtest serverlist</pre>
             sendData = {},
             callback = function(data, status) {
                 $('#refreshServersAct_progress').removeClass('fa fa-spinner fa-pulse');
-                if (data && data.error) {
-                    $('#speedtest-refresh-status').text(data.error).show();
+                const skipped = data && (data.status === 'unchanged' || data.status === 'disabled');
+                if (status !== 'success' || !data || data.error ||
+                    (!skipped && ((data.result && data.result !== 'saved') ||
+                        !Number.isInteger(data.discovered) || data.discovered < 0))) {
+                    feedback.removeClass('alert-info alert-success').addClass('alert-warning')
+                        .text(data?.error || data?.message ||
+                            "{{ lang._('Unable to refresh the server catalog.') }}").show();
                     speedtestServerlistReload();
                     return;
                 }
-                if (data && (data.status === 'unchanged' || data.status === 'disabled')) {
+                if (skipped) {
+                    if (!automatic) {
+                        feedback.removeClass('alert-info').addClass('alert-warning')
+                            .text(data.status === 'disabled'
+                                ? "{{ lang._('The catalog check is disabled.') }}"
+                                : "{{ lang._('The catalog is already up to date.') }}").show();
+                    }
                     speedtestServerlistReload();
                     return;
                 }
                 if (automatic) {
-                    $('#speedtest-refresh-status').hide();
+                    feedback.hide();
                 } else {
-                    $('#speedtest-refresh-status')
-                        .removeClass('alert-warning')
+                    feedback
+                        .removeClass('alert-info alert-warning')
                         .addClass('alert-success')
-                        .text("{{ lang._('Public target lists refreshed') }}" +
-                            ": " + (data.discovered || 0) + " {{ lang._('targets') }}." +
+                        .text("{{ lang._('Public server catalog updated') }}" +
+                            ": " + data.discovered + " {{ lang._('entries') }}." +
                             ((data.warnings || []).length ? " " + data.warnings.join(" ") : ""))
                         .show();
                 }
                 $("#{{allServerGrid['table_id']}}").bootgrid("reload");
                 $("#{{serverGrid['table_id']}}").bootgrid("reload");
-                speedtestSettings.lastRefresh = Math.floor(Date.now() / 1000).toString();
+                speedtestReloadProviders();
                 speedtestServerlistReload();
             }
         );
+    }
+
+    function speedtestShowProviderSettings(provider) {
+        $('#speedtest-tabs a[href="#speedtest-settings"]').tab('show');
+        $('#speedtest-settings-tabs a[href="#speedtest-settings-providers"]').tab('show');
+        const section = $('[data-provider-settings="' + provider + '"]');
+        if (section.length) {
+            section.attr('tabindex', '-1');
+            setTimeout(function() {
+                section[0].scrollIntoView({
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                        ? 'auto'
+                        : 'smooth',
+                    block: 'start'
+                });
+                section[0].focus({preventScroll: true});
+            }, 180);
+        }
     }
 
     function speedtestIsAdaptive(selection) {
@@ -2989,9 +4745,32 @@ configctl speedtest serverlist</pre>
             "{{ lang._('Unknown provider') }}";
     }
 
+    function speedtestProviderTargetSuffix(provider, target) {
+        const label = speedtestFormat(provider).trim();
+        const name = speedtestFormat(target).trim();
+        if (!label || !name || !name.toLocaleLowerCase().startsWith(label.toLocaleLowerCase())) {
+            return null;
+        }
+        const suffix = name.slice(label.length);
+        if (suffix && !/^[\s,;:/|\u2013\u2014-]/.test(suffix)) {
+            return null;
+        }
+        return suffix.replace(/^[\s,;:/|\u2013\u2014-]+/, '').trim();
+    }
+
+    function speedtestProviderTargetSummary(provider, target) {
+        const label = speedtestFormat(provider).trim();
+        const name = speedtestFormat(target).trim();
+        if (speedtestProviderTargetSuffix(label, name) !== null) {
+            return name;
+        }
+        return [label, name].filter(Boolean).join(" \u2014 ");
+    }
+
     function speedtestEvidenceTarget(target) {
-        const provider = speedtestEvidenceProvider(target);
-        return [provider, target.server || target.serverId].filter(Boolean).join(" \u2014 ");
+        return speedtestProviderTargetSummary(
+            speedtestEvidenceProvider(target), target.server || target.serverId
+        );
     }
 
     function speedtestWebUrl(value) {
@@ -3002,6 +4781,23 @@ configctl speedtest serverlist</pre>
         try {
             const url = new URL(value);
             return !url.username && !url.password ? url.href : '';
+        } catch (error) {
+            return '';
+        }
+    }
+
+    function speedtestShareUrl(value) {
+        if (typeof value !== 'string' || /[\s\\\x00-\x1f\x7f]/.test(value)) {
+            return '';
+        }
+        const authority = value.match(/^https?:\/\/([^/?#]+)/i);
+        if (!authority || authority[1].includes('@')) {
+            return '';
+        }
+        try {
+            const url = new URL(value);
+            return ['http:', 'https:'].includes(url.protocol) && url.hostname &&
+                !url.username && !url.password ? url.href : '';
         } catch (error) {
             return '';
         }
@@ -3031,7 +4827,7 @@ configctl speedtest serverlist</pre>
         if (!record || typeof record !== 'object') {
             return '';
         }
-        const direct = [record.serverEndpoint, record.endpoint, record.baseUrl, record.url]
+        const direct = [record.serverEndpoint, record.endpoint, record.serverUrl, record.baseUrl, record.url]
             .find(value => typeof value === 'string' && value.trim());
         if (direct) {
             return direct.trim();
@@ -3112,6 +4908,30 @@ configctl speedtest serverlist</pre>
         return Boolean(probe.server && probe.server === selection.server);
     }
 
+    function speedtestProbeJitter(probe) {
+        if (!probe || probe.error || !speedtestHasReading(probe.jitter)) {
+            return null;
+        }
+        let count = Number(probe.sampleCount);
+        if (probe.sampleCount === null || probe.sampleCount === undefined || probe.sampleCount === '' ||
+            !Number.isInteger(count) || count < 0) {
+            count = Array.isArray(probe.latencySamples) && probe.latencySamples.every(speedtestHasReading)
+                ? probe.latencySamples.length : 0;
+        }
+        return count >= 2 ? Number(probe.jitter) : null;
+    }
+
+    function speedtestResultJitter(result) {
+        if (result.jitterMethod !== 'not-supplied' && speedtestHasReading(result.jitter)) {
+            return {value: Number(result.jitter), source: 'result'};
+        }
+        const selection = result.selection || {};
+        const probes = Array.isArray(selection.probes) ? selection.probes : [];
+        const selected = probes.find(probe => speedtestSelectedProbe(probe, selection));
+        const value = speedtestProbeJitter(selected);
+        return {value: value, source: value === null ? 'none' : 'probe'};
+    }
+
     function speedtestEvidenceNumber(value, decimals, unit = "") {
         return speedtestHasReading(value) ? Number(value).toFixed(decimals) + unit : "\u2014";
     }
@@ -3166,55 +4986,92 @@ configctl speedtest serverlist</pre>
         );
     }
 
-    function speedtestProbeBullets(probes, selected, adaptive, measuredServer) {
+    function speedtestProbeGroups(probes, selected, adaptive, measuredServer) {
         const groups = $('<div>');
         speedtestGroupProbes(probes).forEach(function(group) {
             const list = $('<ul>');
             group.probes.forEach(function(probe) {
                 const used = probe === selected;
-                const endpoint = speedtestTargetLink(probe, used ? measuredServer : undefined);
-                const item = $('<li>').append(
-                    $('<strong>').append(speedtestReference(speedtestTargetName(probe), endpoint.url))
+                const measured = used ? measuredServer : undefined;
+                const link = speedtestTargetLink(probe, measured);
+                const name = speedtestTargetName(probe);
+                const suffix = speedtestProviderTargetSuffix(group.label, name);
+                const displayName = suffix === null ? name : (suffix || "{{ lang._('Target') }}");
+                const heading = $('<div>').addClass('opn-probe-heading').append(
+                    $('<strong>').append(speedtestReference(displayName, link.url))
                 );
                 if (used) {
-                    item.append(" ", $('<span>').addClass('label label-success').text("{{ lang._('Used') }}"));
+                    heading.append($('<span>').addClass('label label-success').text("{{ lang._('Used') }}"));
                 }
-                if (endpoint.current) {
-                    item.append(" ", $('<small>').text("{{ lang._('(current catalog)') }}"));
+                if (link.current) {
+                    heading.append($('<small>').text("{{ lang._('(current catalog)') }}"));
                 }
-                const facts = [];
-                const targetEndpoint = speedtestRecordedTargetEndpoint(
-                    probe,
-                    used ? measuredServer : undefined
-                );
-                if (targetEndpoint) {
-                    facts.push("{{ lang._('Endpoint:') }} " + targetEndpoint);
-                }
+                const item = $('<li>').addClass('opn-probe-item').append(heading);
+                const recordedEndpoint = speedtestServerEndpoint(measured) || speedtestServerEndpoint(probe);
+                const targetEndpoint = recordedEndpoint || speedtestRecordedTargetEndpoint(probe, measured);
                 if (probe.error) {
-                    facts.push("{{ lang._('Probe unavailable:') }} " + probe.error);
+                    item.append($('<p>').addClass('opn-probe-message').append(
+                        $('<strong>').text("{{ lang._('Probe unavailable:') }} "),
+                        $('<span>').text(probe.error)
+                    ));
                 } else {
+                    const metrics = $('<dl>').addClass('opn-probe-metrics');
+                    let metricCount = 0;
+                    const addMetric = function(label, value) {
+                        metrics.append($('<div>').append($('<dt>').text(label), $('<dd>').text(value)));
+                        metricCount++;
+                    };
                     if (speedtestHasReading(probe.latency)) {
-                        facts.push("{{ lang._('Median latency:') }} " + speedtestEvidenceNumber(probe.latency, 2, " ms"));
+                        addMetric("{{ lang._('Median latency') }}", speedtestEvidenceNumber(probe.latency, 2, " ms"));
                     }
-                    if (speedtestHasReading(probe.jitter)) {
-                        facts.push("{{ lang._('Jitter:') }} " + speedtestEvidenceNumber(probe.jitter, 2, " ms"));
+                    const jitter = speedtestProbeJitter(probe);
+                    if (jitter !== null) {
+                        addMetric("{{ lang._('Jitter') }}", speedtestEvidenceNumber(jitter, 2, " ms"));
                     }
                     if (probe.sampleCount > 0) {
-                        facts.push("{{ lang._('Samples:') }} " + probe.sampleCount);
+                        addMetric("{{ lang._('Samples') }}", String(probe.sampleCount));
                     }
                     const factors = probe.selectionFactors || {};
                     if (adaptive && factors.historyRuns > 0) {
-                        facts.push("{{ lang._('Recent throughput:') }} " +
-                            speedtestEvidenceNumber(factors.historyThroughputMbps, 2, " Mbps") +
-                            " (" + factors.historyRuns + " {{ lang._('runs') }})");
+                        if (Object.prototype.hasOwnProperty.call(factors, 'historyDownloadMbps')) {
+                            [
+                                ["{{ lang._('Recent download') }}", factors.historyDownloadMbps, factors.historyDownloadRuns],
+                                ["{{ lang._('Recent upload') }}", factors.historyUploadMbps, factors.historyUploadRuns]
+                            ].forEach(function(metric) {
+                                if (speedtestHasReading(metric[1])) {
+                                    addMetric(metric[0], speedtestEvidenceNumber(metric[1], 2, " Mbps") +
+                                        " (" + metric[2] + " {{ lang._('runs') }})");
+                                }
+                            });
+                            const sources = {
+                                target: "{{ lang._('This target') }}",
+                                provider: "{{ lang._('Provider history') }}"
+                            };
+                            if (sources[factors.historySource]) {
+                                addMetric("{{ lang._('History source') }}", sources[factors.historySource]);
+                            }
+                        } else if (speedtestHasReading(factors.historyThroughputMbps)) {
+                            addMetric("{{ lang._('Recent throughput (composite)') }}",
+                                speedtestEvidenceNumber(factors.historyThroughputMbps, 2, " Mbps") +
+                                " (" + factors.historyRuns + " {{ lang._('runs') }})"
+                            );
+                        }
                     }
                     if (adaptive && speedtestHasReading(probe.selectionScore)) {
-                        facts.push("{{ lang._('Score:') }} " + speedtestEvidenceNumber(probe.selectionScore, 4));
+                        addMetric("{{ lang._('Score') }}", speedtestEvidenceNumber(probe.selectionScore, 4));
                     }
+                    item.append(metricCount ? metrics : $('<p>').addClass('opn-probe-message')
+                        .text("{{ lang._('No probe measurements available.') }}"));
                 }
-                item.append($('<div>').addClass('opn-probe-meta').text(
-                    facts.join(" \u2022 ") || "{{ lang._('No probe measurements available.') }}"
-                ));
+                if (targetEndpoint) {
+                    const value = $('<dd>').text(targetEndpoint);
+                    if (!recordedEndpoint && !link.current) {
+                        value.append(" ", $('<small>').text("{{ lang._('(current catalog)') }}"));
+                    }
+                    item.append($('<dl>').addClass('opn-probe-endpoint').append(
+                        $('<dt>').text("{{ lang._('Endpoint') }}"), value
+                    ));
+                }
                 list.append(item);
             });
             groups.append($('<section>').addClass('opn-probe-group').append(
@@ -3229,7 +5086,7 @@ configctl speedtest serverlist</pre>
         const section = $(selector).empty().hide();
         const probes = Array.isArray(selection.probes) ? selection.probes : [];
         if (!probes.length) {
-            return;
+            return false;
         }
         const adaptive = speedtestIsAdaptive(selection);
         const selected = probes.find(probe => speedtestSelectedProbe(probe, selection));
@@ -3239,16 +5096,29 @@ configctl speedtest serverlist</pre>
             ? "{{ lang._('Adaptive target selection') }}"
             : "{{ lang._('Target checks') }}"));
         const target = selected || selection;
-        section.append($('<p>').append(
-            $('<strong>').text("{{ lang._('Used for this test:') }} "),
-            speedtestReference(speedtestEvidenceProvider(target), speedtestProviderSite(target.provider)),
-            " \u2014 ",
-            speedtestReference(speedtestTargetName(target), speedtestRecordedTargetUrl(target, measuredServer))
-        ));
+        const providerName = speedtestEvidenceProvider(target);
+        const targetName = speedtestTargetName(target);
+        const providerUrl = speedtestProviderSite(target.provider);
+        const targetUrl = speedtestRecordedTargetUrl(target, measuredServer);
+        const suffix = speedtestProviderTargetSuffix(providerName, targetName);
+        const used = $('<p>').append($('<strong>').text("{{ lang._('Used for this test:') }} "));
+        if (suffix !== null) {
+            used.append(speedtestReference(targetName, targetUrl || (suffix === '' ? providerUrl : '')));
+        } else {
+            used.append(
+                speedtestReference(providerName, providerUrl),
+                " \u2014 ",
+                speedtestReference(targetName, targetUrl)
+            );
+        }
+        section.append(used);
         if (adaptive && selected && speedtestHasReading(selected.latency)) {
+            const jitter = speedtestProbeJitter(selected);
             section.append($('<p>').text(
                 "{{ lang._('Median latency:') }} " + speedtestEvidenceNumber(selected.latency, 2, " ms") +
-                " \u2022 {{ lang._('Jitter:') }} " + speedtestEvidenceNumber(selected.jitter, 2, " ms")
+                (jitter !== null
+                    ? " \u2022 {{ lang._('Jitter:') }} " + speedtestEvidenceNumber(jitter, 2, " ms")
+                    : "")
             ));
         }
         if (selection.method === 'latency-fallback') {
@@ -3269,16 +5139,29 @@ configctl speedtest serverlist</pre>
             ));
         }
         if (adaptive) {
-            const weights = selected?.selectionFactors?.weights || selection.selectionFactors?.weights;
+            const factors = selected?.selectionFactors || selection.selectionFactors || {};
+            const weights = factors.weights;
+            const splitHistory = Object.prototype.hasOwnProperty.call(factors, 'historyDownloadMbps');
+            const percentage = value => String(Number((value * 100).toFixed(1))) + '%';
             const note = weights && !weights.providerPreference &&
                 [weights.latency, weights.jitter, weights.history].every(speedtestHasReading)
                 ? [
-                    Math.round(weights.latency * 100) + "% {{ lang._('median latency') }}",
-                    Math.round(weights.jitter * 100) + "% {{ lang._('jitter') }}",
-                    Math.round(weights.history * 100) + "% {{ lang._('recent throughput') }}"
-                ].join(" \u2022 ") + ". {{ lang._('Sparse history counts less.') }}"
+                    percentage(weights.latency) + " {{ lang._('median latency') }}",
+                    percentage(weights.jitter) + " {{ lang._('jitter') }}",
+                    ...(splitHistory
+                        ? [
+                            percentage(weights.history / 2) + " {{ lang._('recent download') }}",
+                            percentage(weights.history / 2) + " {{ lang._('recent upload') }}"
+                        ]
+                        : [percentage(weights.history) + " {{ lang._('recent throughput') }}"])
+                ].join(" \u2022 ") + (splitHistory
+                    ? ". {{ lang._('Sparse history counts less; missing history is not penalized.') }}"
+                    : ". {{ lang._('Sparse history counts less.') }}")
                 : "{{ lang._('Scores reflect the rules in effect when the test ran.') }}";
             section.append($('<p>').text("{{ lang._('Lower scores rank higher.') }} " + note));
+            if (factors.warning) {
+                section.append($('<p>').addClass('opn-probe-message').text(factors.warning));
+            }
             const plot = speedtestProbePlot(selected, alternatives);
             if (plot) {
                 section.append(plot);
@@ -3286,31 +5169,44 @@ configctl speedtest serverlist</pre>
         }
         section.append($('<details>').append(
             $('<summary>').text("{{ lang._('Target checks by provider') }} (" + probes.length + ")"),
-            speedtestProbeBullets(probes, selected, adaptive, measuredServer)
+            speedtestProbeGroups(probes, selected, adaptive, measuredServer)
         )).show();
+        return true;
     }
 
     function speedtestRenderResult(result, elapsed) {
+        const jitter = speedtestResultJitter(result);
         Object.keys(speedtestGauges).forEach(function(kind) {
-            speedtestSetGauge(kind, result[kind]);
-            const detail = speedtestHasReading(result[kind])
-                ? (kind === 'latency' && speedtestHasReading(result.jitter)
-                    ? "{{ lang._('Jitter') }} " + Number(result.jitter).toFixed(2) + ' ms'
-                    : "{{ lang._('Final result') }}")
-                : "{{ lang._('Not reported') }}";
+            const value = kind === 'jitter' ? jitter.value : result[kind];
+            speedtestSetGauge(kind, value);
+            let detail = speedtestHasReading(value)
+                ? "{{ lang._('Final result') }}" : "{{ lang._('Not reported') }}";
+            if (kind === 'jitter') {
+                $('#jitter-gauge-name').text(jitter.source === 'probe'
+                    ? "{{ lang._('Target-check jitter') }}" : "{{ lang._('Jitter') }}");
+                const methods = {
+                    'http-probe-variation': "{{ lang._('HTTP probe variation') }}",
+                    'tcp-connect-difference': "{{ lang._('TCP connection variation') }}",
+                    'iperf3-udp': "{{ lang._('UDP jitter') }}",
+                    'provider': "{{ lang._('Provider result') }}"
+                };
+                if (jitter.source === 'probe') {
+                    detail = "{{ lang._('Pre-test probe; not provider-reported jitter') }}";
+                } else if (jitter.source === 'result') {
+                    detail = methods[result.jitterMethod] || detail;
+                }
+            }
             $('#' + kind + '-gauge-detail').text(detail);
         });
         const provider = result.providerLabel || speedtestProviderName(result.provider);
-        $('#speedtest-run-summary').text([provider, result.servername].filter(Boolean).join(" \u2014 ")).show();
+        $('#speedtest-run-summary').text(speedtestProviderTargetSummary(provider, result.servername)).show();
         $('#result_provider').text(provider);
-        const visibleServerId =
-            result.provider === "cloudflare" && result.serverid === "edge"
-                ? ""
-                : (result.serverid ? "id: " + result.serverid : "");
-        $('#result_server').text(
-            [visibleServerId, result.servername, result.country]
-                .filter(function(value) { return value; })
-                .join(" \u2014 ")
+        const target = speedtestTargetDetails({
+            provider: result.provider, name: result.servername, id: result.serverid,
+            location: result.location, country: result.country
+        }, result.selection, result.serverDetails);
+        speedtestDisplayDetails(
+            $('#result_server'), target, '\u2014'
         );
         $('#result_packet_loss').text(
             result.packetLossMeasured && result.packetLoss !== null && result.packetLoss !== undefined
@@ -3319,70 +5215,171 @@ configctl speedtest serverlist</pre>
                 : "{{ lang._('Not reported by this provider') }}"
         );
         const client = result.client || {};
-        const route = (result.network && result.network.route) ||
-            (result.selection && result.selection.route) || {};
-        $('#result_route').text([
-            route.interface ? "{{ lang._('interface') }} " + route.interface : "",
-            route.localAddress ? "{{ lang._('source') }} " + route.localAddress : "",
-            route.gateway ? "{{ lang._('gateway') }} " + route.gateway : "",
-            route.destination ? "{{ lang._('destination') }} " + route.destination : ""
-        ].filter(function(value) { return value; }).join(" \u2022 ") ||
-            "{{ lang._('System default route') }}");
-        $('#client').text(client.ip || result.clientip || "\u2014");
-        $('#client_geo').text([
-            speedtestClientLocation(client),
-            speedtestClientNetwork(client)
-        ].filter(function(value) { return value; }).join(" \u2022 "));
+        const route = speedtestRouteDetails(result.network && result.network.route) ||
+            speedtestRouteDetails(result.selection && result.selection.route);
+        speedtestDisplayDetails($('#result_route'), route, "{{ lang._('Route details unavailable') }}");
+        speedtestSetOptionalField(
+            '#server_location_label', '#server_location',
+            speedtestServerLocation(result.serverDetails, {location: result.location, country: result.country})
+        );
+        const clientIp = speedtestDetailValue(client.ip, result.clientip);
+        $('#client').text(clientIp || "\u2014");
+        speedtestSetOptionalField(
+            '#result_retransmission_label', '#result_retransmission',
+            speedtestDownloadRetransmission(result.network)
+        );
+        speedtestSetOptionalField(
+            '#result_upload_method_label', '#result_upload_method',
+            speedtestUploadMeasurement(result.network)
+        );
+        speedtestSetOptionalField('#client_location_label', '#client_location', speedtestClientLocation(client));
+        speedtestSetOptionalField('#client_network_label', '#client_network', speedtestClientNetwork(client, clientIp));
+        speedtestSetOptionalField('#client_timezone_label', '#client_timezone', speedtestDetailValue(client.timezone));
         const resultBox = $('#result').empty();
-        if (result.link) {
-            $('<a>').attr('href', result.link).attr('target', '_blank').attr('rel', 'noopener noreferrer')
-                .text(result.link).appendTo(resultBox);
-        } else {
-            resultBox.text("\u2014");
+        const share = speedtestShareUrl(result.link);
+        $('#result_link_label').toggle(Boolean(share));
+        resultBox.toggle(Boolean(share));
+        if (share) {
+            speedtestReference(share, share).appendTo(resultBox);
         }
         const selection = result.selection || {};
         $('#result_selection').text(speedtestSelectionLabel(selection));
-        speedtestRenderSelectionEvidence('#speedtest-run-evidence', selection, result.serverDetails);
-        const warnings = result.warnings || [];
-        $('#result_warnings_row,#result_warnings').toggle(warnings.length > 0);
-        $('#result_warnings').text(warnings.join(" \u2022 "));
-        const hasSamples = speedtestRenderActivityChart(
-            result.samples || [],
-            '#opn-live-download',
-            '#opn-live-upload'
+        const hasEvidence = speedtestRenderSelectionEvidence(
+            '#speedtest-run-evidence', selection, result.serverDetails
         );
-        $('#speedtest-live-chart').toggle(hasSamples);
+        $('#speedtest-run-evidence-status').text("{{ lang._('No target checks were recorded.') }}");
+        $('#speedtest-run-evidence-pending').toggle(speedtestRunHasTargetChecks && !hasEvidence);
+        $('#speedtest-run-evidence-container').toggle(speedtestRunHasTargetChecks || hasEvidence);
+        const warnings = speedtestWarningList(result.warnings);
+        $('#result_warnings_row').toggle(Boolean(warnings));
+        const warningBox = $('#result_warnings').empty().toggle(Boolean(warnings));
+        if (warnings) {
+            warningBox.append(warnings);
+        }
+        speedtestRenderRunActivity(result.samples || [], false);
         $('#speedtest-run-details,#speedtest-run-details-fields').show();
         speedtestRenderProgress({phase: 'complete', percent: 100, elapsed: elapsed});
     }
 
-    function speedtestHasProvider() {
-        return speedtestProviders.some(function(provider) {
-            return provider.enabled && provider.available;
+    function speedtestEnabledFlag(value) {
+        return value === true || value === 1 || value === '1';
+    }
+
+    function speedtestSelectableServers() {
+        return speedtestServers.filter(function(server) {
+            if (!server || typeof server.provider !== 'string' ||
+                !speedtestEnabledFlag(server.enabled) || !speedtestEnabledFlag(server.available)) {
+                return false;
+            }
+            const provider = speedtestProviders.find(item => item.id === server.provider);
+            return provider && speedtestEnabledFlag(provider.enabled) && speedtestEnabledFlag(provider.available);
         });
     }
 
+    function speedtestSelectableSignature() {
+        return speedtestSelectableServers().map(function(server) {
+            return JSON.stringify([
+                server.provider, server.uuid || '', server.serverId || server.id || '',
+                server.host || '', server.baseUrl || ''
+            ]);
+        }).sort().join('|');
+    }
+
+    function speedtestCanRun(provider = 'auto', target = 'auto') {
+        if (speedtestRunRequestActive || speedtestProviderBusy.size || speedtestTargetMutations ||
+            speedtestProviderLoadState !== 'ready' || speedtestServerLoadState !== 'ready') {
+            return false;
+        }
+        return speedtestSelectableServers().some(function(server) {
+            if (provider !== 'auto' && server.provider !== provider) {
+                return false;
+            }
+            if (!target || target === 'auto' || target === '0') {
+                return true;
+            }
+            return [server.uuid, server.serverId, server.id]
+                .some(value => value !== null && value !== undefined && String(value) === String(target));
+        });
+    }
+
+    function speedtestSelectedRun() {
+        const selected = $('#speedtest-server').find('option:selected');
+        const target = selected.val() || 'auto';
+        const provider = $('#speedtest-provider').val() || 'auto';
+        return {
+            target: target,
+            provider: target === 'auto' ? provider : (selected.attr('data-provider') || provider)
+        };
+    }
+
     function speedtestSyncRunControls() {
-        $('#reportAct,#reportSpecificAct').prop('disabled', speedtestRunRequestActive || !speedtestHasProvider());
+        const targets = speedtestSelectableServers();
+        const selection = speedtestSelectedRun();
+        const canRunAutomatic = speedtestCanRun();
+        const canRunSpecific = speedtestCanRun(selection.provider, selection.target);
+        $('#reportAct').prop('disabled', !canRunAutomatic);
+        $('#reportSpecificAct').prop('disabled', !canRunSpecific);
         $('#reportAct_label').text(speedtestRunRequestActive
             ? "{{ lang._('Test running') }}"
             : "{{ lang._('Start speed test') }}");
         $('#reportAct_icon').attr('class', speedtestRunRequestActive ? 'fa fa-spinner fa-pulse' : 'fa fa-play');
+
+        let message = '';
+        let loading = false;
+        if (!speedtestRunRequestActive) {
+            if (speedtestProviderLoadState === 'error') {
+                message = speedtestProviderLoadError;
+            } else if (speedtestServerLoadState === 'error') {
+                message = speedtestServerLoadError;
+            } else if (speedtestRunFailure) {
+                message = speedtestRunFailure;
+            } else if (speedtestProviderBusy.size) {
+                message = "{{ lang._('Updating provider settings...') }}";
+                loading = true;
+            } else if (speedtestTargetMutations) {
+                message = "{{ lang._('Updating servers and endpoints...') }}";
+                loading = true;
+            } else if (speedtestProviderLoadState !== 'ready' || speedtestServerLoadState !== 'ready') {
+                message = "{{ lang._('Loading measurement providers and targets...') }}";
+                loading = true;
+            } else if (!targets.length) {
+                const hasProvider = speedtestProviders.some(provider =>
+                    speedtestEnabledFlag(provider.enabled) && speedtestEnabledFlag(provider.available)
+                );
+                message = hasProvider
+                    ? "{{ lang._('No selectable servers or endpoints. Add or enable a target in Settings > Servers & endpoints.') }}"
+                    : "{{ lang._('No enabled provider is available. Review providers and client setup in Settings > Providers.') }}";
+            }
+        }
+        $('#speedtest-error')
+            .removeClass('alert-info alert-warning alert-danger')
+            .addClass(loading ? 'alert-info' : 'alert-danger')
+            .attr('role', loading ? 'status' : 'alert')
+            .text(message)
+            .toggle(Boolean(message));
+        const showSpecificHint = !speedtestRunRequestActive && !speedtestRunFailure &&
+            speedtestProviderLoadState === 'ready' && speedtestServerLoadState === 'ready' &&
+            !speedtestProviderBusy.size && !speedtestTargetMutations && targets.length > 0 && !canRunSpecific;
+        $('#speedtest-specific-readiness').text(showSpecificHint
+            ? (selection.target !== 'auto' && selection.target !== '0'
+                ? "{{ lang._('The selected target is no longer selectable. Choose another target.') }}"
+                : "{{ lang._('No selectable servers for this provider. Add or enable a target in Settings > Servers & endpoints.') }}")
+            : '').toggle(showSpecificHint);
     }
 
     function speedtestRun(provider, target) {
-        if (speedtestRunRequestActive || !speedtestHasProvider()) {
+        if (!speedtestCanRun(provider, target)) {
+            speedtestSyncRunControls();
             return;
         }
+        speedtestRunFailure = '';
         speedtestRunRequestActive = true;
         speedtestRunSequence += 1;
         speedtestProgressRequest = false;
         speedtestSyncRunControls();
-        $('#speedtest-error,#speedtest-run-summary,#speedtest-live-chart,#speedtest-run-details-fields,' +
-            '#speedtest-run-evidence').hide();
-        $('#speedtest-run-details').prop('open', false).hide();
+        speedtestPrepareRunDetails(provider, target);
         speedtestResetGauges("{{ lang._('Waiting') }}");
-        speedtestRenderProgress({active: true, phase: 'preparing', percent: 0});
+        speedtestRenderProgress({active: true, phase: 'preparing', percent: 0, provider: provider});
         const startedAt = performance.now();
         speedtestProgressTimer = setInterval(speedtestPollProgress, 500);
         ajaxCall(
@@ -3391,17 +5388,20 @@ configctl speedtest serverlist</pre>
             function(result, status) {
                 speedtestRunRequestActive = false;
                 speedtestStopProgressPolling();
-                speedtestSyncRunControls();
                 const elapsed = (performance.now() - startedAt) / 1000;
                 if (status !== 'success' || result?.error || !result?.provider) {
+                    speedtestRunFailure = typeof result?.error === 'string' && result.error
+                        ? result.error
+                        : "{{ lang._('The measurement backend returned no result.') }}";
                     speedtestResetGauges("{{ lang._('No result') }}");
+                    $('#speedtest-run-summary').hide();
                     $('#speedtest-run-details').prop('open', false).hide();
                     speedtestRenderProgress({phase: 'error', elapsed: elapsed});
-                    $('#speedtest-error').text(
-                        result?.error || "{{ lang._('The measurement backend returned no result.') }}"
-                    ).show();
+                    speedtestSyncRunControls();
                     return;
                 }
+                speedtestRunFailure = '';
+                speedtestSyncRunControls();
                 speedtestRenderResult(result, elapsed);
                 speedtestStatReload();
                 speedtestLogReload();
@@ -3438,16 +5438,27 @@ configctl speedtest serverlist</pre>
             toggle: '/api/speedtest/settings/toggle_server/'
         });
 
-        speedtestLoadSettingsForms();
+        Object.values(speedtestIntegerGroups).forEach(speedtestInitIntegerFields);
+        speedtestBindServerIntegerValidation();
+        speedtestInitProviderUrlFields();
+        const autosaveInitialized = speedtestInitAutosaveFields();
+        speedtestSetSettingsFormsDisabled(true);
+        speedtestShaperButtons();
+        if (autosaveInitialized) {
+            speedtestLoadSettingsForms();
+        }
 
         speedtestReloadProviders();
         speedtestRefreshServers(true);
         speedtestStatReload();
         speedtestLogReload();
         speedtestAboutReload();
+        window.addEventListener('beforeunload', speedtestAutosaveBeforeUnload);
     });
 
     $(function() {
+        speedtestBindTargetMutations();
+        $('[id="speedtest.selectionMode"]').on('change', speedtestUpdateSelectionPolicyNote);
         $('#speedtest-target-filters select').change(function() {
             $("#{{allServerGrid['table_id']}}").bootgrid("reload");
         });
@@ -3455,14 +5466,16 @@ configctl speedtest serverlist</pre>
             $('#speedtest-target-filters select').val('all');
             $("#{{allServerGrid['table_id']}}").bootgrid("reload");
         });
-        $("#{{allServerGrid['table_id']}}").on('loaded.rs.jquery.bootgrid', function() {
-            speedtestServerlistReload();
-        });
         $("#{{serverGrid['table_id']}}").on('loaded.rs.jquery.bootgrid', function() {
             $("#{{allServerGrid['table_id']}}").bootgrid("reload");
         });
         $('#speedtest-provider').change(function() {
+            speedtestRunFailure = '';
             speedtestRenderServers();
+        });
+        $('#speedtest-server').change(function() {
+            speedtestRunFailure = '';
+            speedtestSyncRunControls();
         });
         $('#refreshServersAct').click(function() {
             speedtestRefreshServers(false);
@@ -3472,6 +5485,8 @@ configctl speedtest serverlist</pre>
             if (target === '#speedtest-settings') {
                 $('#speedtest-settings-tabs li.active a').trigger('shown.bs.tab');
             } else if (target === '#speedtest-results-history') {
+                speedtestStatReload();
+                speedtestLogReload();
                 speedtestResultsReload();
             }
         });
@@ -3486,134 +5501,63 @@ configctl speedtest serverlist</pre>
             }
         });
         $('#speedtest-results-search').on('input', function() {
+            speedtestResultsPage = 0;
+            $('#speedtest-result-inspector').hide();
             speedtestRenderResults($(this).val());
         });
-        $(document).on('click', '[data-speedtest-settings-provider]', function() {
-            const provider = $(this).data('speedtest-settings-provider');
-            $('#speedtest-tabs a[href="#speedtest-settings"]').tab('show');
-            $('#speedtest-settings-tabs a[href="#speedtest-settings-providers"]').tab('show');
-            const section = $('[data-provider-settings="' + provider + '"]');
-            if (section.length) {
-                setTimeout(function() {
-                    section[0].scrollIntoView({
-                        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-                            ? 'auto'
-                            : 'smooth',
-                        block: 'start'
-                    });
-                }, 180);
-            }
+        $('#speedtest-results-provider').on('change', function() {
+            speedtestResultsPage = 0;
+            $('#speedtest-result-inspector').hide();
+            speedtestRenderResults($('#speedtest-results-search').val());
+        });
+        $('#speedtest-results-columns input').on('change', function() {
+            speedtestSetResultsColumn(this.value, this.checked);
+        });
+        $('#speedtest-results-previous').on('click', function() {
+            speedtestResultsPage = Math.max(0, speedtestResultsPage - 1);
+            $('#speedtest-result-inspector').hide();
+            speedtestRenderResults($('#speedtest-results-search').val());
+        });
+        $('#speedtest-results-next').on('click', function() {
+            speedtestResultsPage += 1;
+            $('#speedtest-result-inspector').hide();
+            speedtestRenderResults($('#speedtest-results-search').val());
+        });
+        $(document).on('click', '[data-speedtest-settings-provider]', function(event) {
+            event.preventDefault();
+            speedtestShowProviderSettings($(this).data('speedtest-settings-provider'));
         });
         $(document).on('click', '[data-speedtest-refresh-provider]', function() {
             speedtestRefreshServers(false, $(this).data('speedtest-refresh-provider'));
         });
-        $('#saveSettingsAct').click(function() {
-            saveFormToEndpoint(
-                url = "/api/speedtest/settings/set",
-                formid = 'frm_speedtest_settings',
-                callback_ok = function() {
-                    $('#saveSettingsAct_progress').addClass("fa fa-spinner fa-pulse");
-                    speedtestLoadSettingsForms(function() {
-                        speedtestReloadProviders();
-                        speedtestServerlistReload();
-                        $('#saveSettingsAct_progress').removeClass("fa fa-spinner fa-pulse");
-                    });
-                }
-            );
+        $('.speedtest-autosave-retry').click(function() {
+            speedtestRetryAutosave($(this).data('group'));
         });
-        $('.speedtest-provider-save').click(function() {
-            const button = $(this).prop('disabled', true);
-            const formId = button.data('form-id');
+        $('.speedtest-provider-reset').click(function() {
+            const button = $(this);
             const providerId = button.data('provider');
-            let feedback = button.next('.opn-provider-feedback');
-            if (!feedback.length) {
-                feedback = $('<div>').addClass('alert opn-provider-feedback').attr('role', 'status')
-                    .hide().insertAfter(button);
-            }
-            saveFormToEndpoint(
-                url = "/api/speedtest/settings/set",
-                formid = formId,
-                callback_ok = function() {
-                    speedtestLoadSettingsForms(function() {
-                        speedtestReconcileProviderDependency(providerId, function() {
-                            speedtestReloadProviders();
-                            speedtestServerlistReload();
-                            speedtestRefreshServers(true);
-                            speedtestAboutReload();
-                            button.prop('disabled', false);
-                        }, feedback);
-                    });
-                },
-                disable_dialog = false,
-                callback_fail = function() {
-                    button.prop('disabled', false);
-                }
+            speedtestResetProviderUrl(
+                providerId, button.data('field'), speedtestProviderFeedback(providerId)
             );
         });
 
         $('[id="speedtest.shaper.enabled"]').change(speedtestShaperButtons);
-        $('#saveScheduleAct').click(function() {
-            $('#saveScheduleAct_progress').addClass("fa fa-spinner fa-pulse");
-            saveFormToEndpoint(
-                url = "/api/speedtest/shaper/set",
-                formid = 'frm_speedtest_schedule',
-                callback_ok = function(data, status) {
-                    $('#saveScheduleAct_progress').removeClass("fa fa-spinner fa-pulse");
-                    speedtestShaperFeedback(data, status);
-                },
-                disable_dialog = false,
-                callback_fail = function() {
-                    $('#saveScheduleAct_progress').removeClass("fa fa-spinner fa-pulse");
-                }
-            );
-        });
-        $('#applyScheduleAct').click(function() {
-            $('#applyScheduleAct_progress').addClass("fa fa-spinner fa-pulse");
-            saveFormToEndpoint(
-                url = "/api/speedtest/shaper/set",
-                formid = 'frm_speedtest_schedule',
-                callback_ok = function() {
-                    ajaxCall("/api/speedtest/shaper/schedule", {}, function(data, status) {
-                        $('#applyScheduleAct_progress').removeClass("fa fa-spinner fa-pulse");
-                        speedtestShaperFeedback(data, status);
-                    });
-                },
-                disable_dialog = true,
-                callback_fail = function() {
-                    $('#applyScheduleAct_progress').removeClass("fa fa-spinner fa-pulse");
-                }
-            );
-        });
-        $('#saveShaperAct').click(function() {
-            $('#saveShaperAct_progress').addClass("fa fa-spinner fa-pulse");
-            saveFormToEndpoint(
-                url = "/api/speedtest/shaper/set",
-                formid = 'frm_speedtest_shaper',
-                callback_ok = function(data, status) {
-                    $('#saveShaperAct_progress').removeClass("fa fa-spinner fa-pulse");
-                    speedtestLoadSettingsForms();
-                    speedtestShaperFeedback(data, status);
-                    speedtestShaperMssReload();
-                },
-                disable_dialog = false,
-                callback_fail = function() {
-                    $('#saveShaperAct_progress').removeClass("fa fa-spinner fa-pulse");
-                }
-            );
-        });
         $('#createShaperAct').click(function() {
+            if (!speedtestValidateIntegerFields(speedtestShaperFields, true, true)) {
+                return;
+            }
             stdDialogConfirm(
                 "{{ lang._('Create traffic shaper') }}",
                 "{{ lang._('Create the WAN download/upload pipes, queues, and rules on the selected interface where none exist? Rules created here exclude the firewall address so the Speedtest itself is not shaped.') }}",
                 "{{ lang._('Yes') }}",
                 "{{ lang._('Cancel') }}",
                 function() {
-                    speedtestShaperSaveAndRun('createShaperAct', "/api/speedtest/shaper/create");
+                    speedtestShaperRun('createShaperAct', "/api/speedtest/shaper/create");
                 }
             );
         });
         $('#applyShaperAct').click(function() {
-            speedtestShaperSaveAndRun('applyShaperAct', "/api/speedtest/shaper/apply");
+            speedtestShaperRun('applyShaperAct', "/api/speedtest/shaper/apply");
         });
         $('#setMssAct').click(function() {
             stdDialogConfirm(
@@ -3653,27 +5597,12 @@ configctl speedtest serverlist</pre>
         });
 
         $('#reportSpecificAct').click(function() {
-            const selectedServer = $('#speedtest-server').find('option:selected');
-            const providerSelection = $('#speedtest-provider').val() || 'auto';
-            const server = selectedServer.val() || 'auto';
-            const provider = server === 'auto'
-                ? providerSelection
-                : selectedServer.attr('data-provider') || providerSelection;
+            const selection = speedtestSelectedRun();
             $('#speedtest-tabs a[href="#speedtest-run"]').tab('show').trigger('focus');
-            speedtestRun(provider, server);
+            speedtestRun(selection.provider, selection.target);
         });
 
-        $('#deletelogAct').click(function() {
-            $('#deletelogAct_progress').addClass("fa fa-spinner fa-pulse");
-            ajaxCall(url = "/api/speedtest/service/deletelog", sendData = {}, callback = function() {
-                speedtestStatReload();
-                speedtestLogReload();
-                speedtestResults = [];
-                speedtestRenderResults("");
-                $('#speedtest-result-inspector').hide();
-                $('#deletelogAct_progress').removeClass("fa fa-spinner fa-pulse");
-            });
-        });
+        $('#deletelogAct').click(speedtestClearHistory);
 
     });
 </script>
