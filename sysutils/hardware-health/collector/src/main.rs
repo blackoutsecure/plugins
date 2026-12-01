@@ -36,7 +36,7 @@ use crate::{
 const SETTINGS: &str = "/usr/local/etc/hardware-health.conf";
 const DATABASE: &str = "/var/db/hardware-health/samples.sqlite";
 // Bump whenever cached inventory fields or their interpretation change.
-const INVENTORY_CACHE_REVISION: u32 = 3;
+const INVENTORY_CACHE_REVISION: u32 = 4;
 
 #[derive(Parser)]
 #[command(version, about, group(clap::ArgGroup::new("mode").args(["sample", "scheduled", "overview", "dashboard", "metrics", "reporting_health", "firmware_identity", "firmware_check", "microcode"])))]

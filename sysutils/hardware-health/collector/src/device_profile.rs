@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     config::DeviceProfileSelection,
     domain::Nic,
+    firmware::{CWWK_DOWNLOADS, CWWK_SUPPORT},
     identity::FirmwareIdentity,
     providers::{PciDevice, Platform},
 };
@@ -13,7 +14,6 @@ const CWWK_SFP_PRODUCT: &str =
 const CWWK_S3_PRODUCT: &str = "https://cwwk.com/products/cwwk-mini-pc-router-micro-firewall-appliance-2-x-10gbe-sfp-core-i5-1240p-opnsense-hardware-4-x-i226v-2-5gbe-lan-ports-console-com-router-os-ddr5-16gb-ram-512gb-nvme-ssd-copy";
 const CWWK_FAN: &str =
     "https://cwwk.com/products/cpu-cooling-fan-compatible-with-block-chassis-mini-pc-firewall";
-const DOCUMENTATION_161: &str = "https://doc.x86pi.cn/#/docs/fs/VXCQuW3XQSosL8RRJL2ixp/161";
 const DOCUMENTATION_BIOS: &str = "https://doc.x86pi.cn/#/docs/fs/VXCQuW3XQSosL8RRJL2ixp/191";
 const DOCUMENTATION_DRIVERS: &str = "https://doc.x86pi.cn/#/docs/fs/VXCQuW3XQSosL8RRJL2ixp/176";
 const INTEL_N100: &str = "https://www.intel.com/content/www/us/en/products/sku/231803/intel-processor-n100-6m-cache-up-to-3-40-ghz/specifications.html";
@@ -225,30 +225,30 @@ fn nseries_4_plus_2(
                 "Detected CPU: {}. The CWWK S3/F13-class platform is an Intel Alder Lake-N system; use the live CPU model and FreeBSD Tjmax rather than an assumed N100 value.",
                 platform.model.as_deref().unwrap_or("not reported")
             ),
-            "The owner confirmed four RJ45 ports and two 10GbE SFP+ ports. CWWK's six-port S3/F13-class architecture combines four onboard I226-V ports with a PCIe dual-port 82599ES expansion card.".into(),
-            "The matching 4+2 product class has a physical PCIe x8 slot with x4 signal for the 82599ES card and an actively cooled aluminum chassis; dimensions published for the six-port manual are about 131.6 x 154.9 x 59.9 mm.".into(),
-            "I226-V uses FreeBSD igc and 82599ES uses FreeBSD ix. Automatic profile selection requires the exact live controller IDs, but neither PCI inventory nor manual selection confirms the motherboard revision.".into(),
-            "The matching 4+2 mini-PC manual specifies active cooling: a dual-heat-pipe turbo-fan assembly. The owner confirmed this unit came with that factory fan installed.".into(),
+            "The CWWK six-port reference has four RJ45 ports and two 10GbE SFP+ ports. Confirm the physical layout on this appliance.".into(),
+            "The reference 4+2 product class describes a PCIe x8 slot with x4 signal and an actively cooled aluminum chassis; topology alone does not verify this chassis.".into(),
+            "I226-V uses FreeBSD igc and 82599ES uses FreeBSD ix. Matching controller IDs and interfaces do not confirm the manufacturer, motherboard revision or BIOS family.".into(),
+            "The reference 4+2 mini-PC manual specifies a dual-heat-pipe turbo-fan assembly; verify the cooling fitted to this appliance.".into(),
             "The selected memory and storage options are observed through native memory/GEOM inventory, not assumed from this profile.".into(),
         ],
         operating_conditions: vec![
             "Use live FreeBSD coretemp Tjmax/headroom for the detected CPU. The profile leaves administrator thresholds unchanged.".into(),
-            "A missing or failed fan is important on this actively cooled 4+2 expansion chassis. Confirm CPU fan RPM in CWWK BIOS and keep airflow paths clear across the 82599ES card and CPU assembly.".into(),
-            "Hardware Health reads a fan only when FreeBSD exposes a tachometer/RPM sysctl. The owner-confirmed physical fan and an RPM sensor are separate evidence; no RPM MIB does not prove that the fan is absent.".into(),
+            "If the appliance uses active cooling, confirm CPU fan RPM in its BIOS and keep airflow paths clear across the 82599ES card and CPU assembly.".into(),
+            "Hardware Health reads a fan only when FreeBSD exposes a tachometer/RPM sysctl. A missing RPM MIB does not establish whether a physical fan is present.".into(),
             "Do not use the 2+2 CW-ADLN-SFP+ manual's 0 to 60 C range or 2x CPU-FAN pinout unless the physical board label identifies that board. The exact six-port board revision still needs confirmation.".into(),
         ],
         links: vec![
             DeviceLink {
-                label: "CWWK S3 4+2 expansion chassis".into(),
+                label: "CWWK S3 4+2 reference chassis (model unverified)".into(),
                 url: CWWK_S3_PRODUCT.into(),
             },
             DeviceLink {
-                label: "CWWK 2+2 SFP files (not for this 4+2 board)".into(),
-                url: DRIVE.into(),
+                label: "CWWK support".into(),
+                url: CWWK_SUPPORT.into(),
             },
             DeviceLink {
-                label: "CWWK S1/S2/S6/S8 manual page".into(),
-                url: DOCUMENTATION_161.into(),
+                label: "CWWK downloads (verify the exact board)".into(),
+                url: CWWK_DOWNLOADS.into(),
             },
             DeviceLink {
                 label: "Official CWWK block-chassis fan".into(),
@@ -256,17 +256,17 @@ fn nseries_4_plus_2(
             },
         ],
         fan: Some(FanProfile {
-            physical_fan: Some(true),
-            physical_evidence: "Owner confirmed that the appliance was delivered with its factory fan installed.".into(),
-            cooling_mode: "active_cpu_and_pcie_82599es".into(),
+            physical_fan: None,
+            physical_evidence: "The reference chassis uses active cooling; this profile does not establish whether a fan is installed.".into(),
+            cooling_mode: "reference_active_cooling".into(),
             tachometer_requirement: "Measured activity requires an attached FreeBSD ncthwm(4) driver and native dev.ncthwm.* RPM sysctl; otherwise the provider is not_exposed.".into(),
             replacement_url: Some(CWWK_FAN.into()),
         }),
         notes: vec![
             "The shared Drive BIOS files and manual explicitly target 2 x I226-V + 2 x SFP+. Do not use them for this six-port description without written, board-specific confirmation.".into(),
-            "Auto-detection requires a recognized Intel N-series CPU, four I226-V PCI devices (8086:125c), two 82599ES PCI devices (8086:10fb), and four igc plus two ix interfaces. That confirms the running controller topology, not the motherboard revision or BIOS family.".into(),
-            "The owner physically verified 4 RJ45 + 2 SFP+ ports. Record pciconf, live DMI and the physical board label before considering any download, and never flash from this profile.".into(),
-            "Keep the factory fan installed. CWWK lists a replacement as compatible with S3 block-chassis products, but order only after failure and confirm the chassis, bracket, connector pitch and fan size.".into(),
+            "Auto-detection requires a recognized Intel N-series CPU, four I226-V PCI devices (8086:125c), two 82599ES PCI devices (8086:10fb), and four igc plus two ix interfaces. That confirms the running controller topology, not the manufacturer, motherboard revision or BIOS family.".into(),
+            "Verify the physical port layout and board label before considering any download, and never flash from this profile.".into(),
+            "CWWK lists a replacement fan for S3 block-chassis products; verify the actual chassis, bracket, connector pitch and fan size before ordering.".into(),
         ],
     }
 }
@@ -375,6 +375,19 @@ mod tests {
             &six_port_pci,
         );
         assert_eq!(purchase.id.as_deref(), Some("cwwk_nseries_6port"));
+        assert_eq!(
+            purchase.fan.as_ref().and_then(|fan| fan.physical_fan),
+            None,
+            "matching network topology does not establish a physical fan"
+        );
+        assert!(
+            purchase
+                .facts
+                .iter()
+                .all(|fact| !fact.to_ascii_lowercase().contains("owner confirmed"))
+        );
+        assert!(purchase.links.iter().any(|link| link.url == CWWK_SUPPORT));
+        assert!(purchase.links.iter().any(|link| link.url == CWWK_DOWNLOADS));
         assert!(
             purchase
                 .notes

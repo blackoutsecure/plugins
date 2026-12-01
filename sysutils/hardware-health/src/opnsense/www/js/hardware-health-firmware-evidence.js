@@ -7,6 +7,70 @@ function renderHwFirmwareRows(target, rows) {
     }
 }
 
+function renderHwFirmwareSupport(data, profile) {
+    'use strict';
+    const identity = data.identity || {}, manual = data.manual_reference || {};
+    const vendors = Array.isArray(data.support_vendors) ? data.support_vendors : null;
+    const known = name => vendors?.find(vendor =>
+        typeof vendor?.name === 'string' && vendor.name.toLowerCase() === name.toLowerCase());
+    const manualName = manual.status === 'present' && typeof manual.manufacturer === 'string' ?
+        manual.manufacturer.trim() : '';
+    const manualDetails = manual.status === 'present' ? [
+        manualName && 'Manufacturer: ' + manualName,
+        typeof manual.model === 'string' && manual.model.trim() && 'Model: ' + manual.model.trim(),
+        typeof manual.revision === 'string' && manual.revision.trim() && 'Revision: ' + manual.revision.trim()
+    ].filter(Boolean) : [];
+    $('#hw-firmware-manual-reference').text(manual.status === 'invalid' ?
+        'The saved manual reference is invalid. Correct it in Settings.' :
+        manual.status === 'not_set' ? 'No manual motherboard reference is saved.' :
+        manual.status === 'present' && manualDetails.length ?
+            'Administrator-provided, not verified: ' + manualDetails.join(' · ') :
+            'The manual motherboard reference could not be read.');
+
+    const links = $('#hw-firmware-support-links').empty();
+    const groups = [];
+    if (typeof data.vendor?.name === 'string' && data.vendor.name.trim()) {
+        groups.push({vendor: data.vendor, label: data.environment === 'physical' ?
+            'Reported manufacturer' : 'Reported manufacturer (host unverified)'});
+    }
+    const selected = manualName && known(manualName);
+    if (selected && !groups.some(group => group.vendor.name.toLowerCase() === selected.name.toLowerCase())) {
+        groups.push({vendor: selected, label: 'Administrator-provided (not verified)'});
+    }
+
+    const profileMatch = ['cwwk_nseries_6port', 'cwwk_adln_sfp_n100'].includes(profile?.id) &&
+        ['detected', 'administrator_selected'].includes(profile?.match_status);
+    const inferred = !groups.length && !manualName && data.identity && data.environment === 'physical' &&
+        !identity.system_manufacturer && !identity.board_manufacturer && !identity.conflicting_fields &&
+        profileMatch && known('CWWK');
+    if (inferred) groups.push({
+        vendor: inferred,
+        label: profile.match_status === 'detected' ?
+            'Possible CWWK reference from hardware topology (not verified)' :
+            'Administrator-selected CWWK profile (not verified)'
+    });
+
+    for (const {vendor, label} of groups) {
+        const group = $('<div class="hw-firmware-support-group"></div>').appendTo(links);
+        $('<strong></strong>').text(label + ': ' + vendor.name).appendTo(group);
+        for (const [title, url] of [
+            ['Manufacturer', vendor.website], ['Support', vendor.support], ['Firmware / downloads', vendor.firmware]
+        ]) {
+            if (typeof url === 'string' && /^https:\/\/[a-z0-9.-]+(?:\/|$)/i.test(url)) {
+                $('<a class="btn btn-default" target="_blank" rel="noopener noreferrer"></a>')
+                    .text(title).attr('href', url).appendTo(group);
+            }
+        }
+    }
+    const unavailable = !vendors;
+    const cwwk = groups.some(group => group.vendor.name.toLowerCase() === 'cwwk');
+    $('#hw-firmware-support-message').text(unavailable ? 'Manufacturer support references could not be loaded.' :
+        manualName && !selected ? 'No support links are known for the manual manufacturer.' :
+        !groups.length ? 'No manufacturer support links were identified.' :
+        'Manufacturer links are references only; confirm the exact board and revision before using firmware.' +
+            (cwwk ? ' CWWK update availability is not checked automatically.' : ''));
+}
+
 function renderHwFirmwareEvidence(data, fields) {
     'use strict';
     const identity = data.identity || {};

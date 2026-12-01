@@ -18,9 +18,9 @@ establish health.
 | Routing | Kernel IPv4/IPv6 default-route interfaces and native OPNsense assignments and failover tiers. Does not report policy-routed traffic, probe quality, or gateway failover decisions. |
 | PCI network identity | Native `pciconf -lv` model for supported network-controller interfaces, including PCI location and vendor/device IDs. It is identity, not a health test. |
 | SFP | Bounded ifconfig identity and, where the driver reports DOM, temperature, voltage, Rx/Tx optical power, and transmit bias current. Serial values are redacted; missing readings do not establish optical health. |
-| Firmware identity | Allowlisted native SMBIOS/`kenv` fields plus optional DMI types 0–4. Serial, UUID, and asset tags are not exported. |
+| Firmware identity | Allowlisted native SMBIOS/`kenv` fields plus optional DMI types 0–4. Optional manual manufacturer/model/revision references are labeled unverified and kept separate from detected identity. Serial, UUID, and asset tags are not exported. |
 | Device profiles | Exact supported Intel N-series PCI/interface layouts; the two-Ethernet-plus-two-SFP+ N100 profile also requires matching CWWK identity. A topology match does not establish board revision or BIOS compatibility. |
-| Catalogs | Manual, separately authorized Deciso and Protectli metadata checks; other recognized vendors receive fixed support links. No firmware download or flash. |
+| Catalogs | Manual, separately authorized Deciso and Protectli metadata checks; known detected or manually entered vendors receive fixed support links. A CWWK topology match can suggest links but cannot determine update availability. No firmware download or flash. |
 | CPU microcode | Matching Intel/AMD package inventory and optional running revisions through `x86info` where exposed. VMs and jails defer to the host. No loading or applying firmware. |
 | Events/ECC | Bounded keyword classification from local logs. A quiet log is not proof that ECC is disabled or healthy. |
 | UPS, IPMI/BMC, board power, DIMM health, PCIe error counters | No direct adapter in this build. No module loading, I²C scans, device writes, daemon, or upload. |

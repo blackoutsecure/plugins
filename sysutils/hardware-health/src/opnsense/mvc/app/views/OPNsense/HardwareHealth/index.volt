@@ -220,6 +220,7 @@
   .hw-firmware-source-details > summary { display: list-item; list-style-position: inside; }
   .hw-firmware-source-details li + li { margin-top: 12px; }
   .hw-firmware-source-details p { margin: 4px 0; }
+  .hw-firmware-support-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
   .hw-firmware-notes { max-height: 24em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .hw-firmware-fields tbody th { width: 45%; }
   .hw-firmware-dates { margin: 12px 0 0; }
@@ -820,6 +821,16 @@
           </figure>
         </section>
       </div>
+      <section aria-labelledby="hw-firmware-support-title">
+        <div class="hw-inventory-heading">
+          <svg class="hw-inventory-icon" aria-hidden="true"><use href="#hw-symbol-bios"/></svg>
+          <h3 id="hw-firmware-support-title">{{ lang._('Motherboard support') }}</h3>
+        </div>
+        <p id="hw-firmware-support-message" role="status">{{ lang._('Reading manufacturer references...') }}</p>
+        <p id="hw-firmware-manual-reference" class="hw-inventory-note"></p>
+        <div id="hw-firmware-support-links"></div>
+        <a id="hw-firmware-reference-settings" href="#hw-settings-firmware-title">{{ lang._('Edit manual motherboard reference in Settings') }}</a>
+      </section>
       <section aria-labelledby="hw-microcode-title">
         <div class="hw-inventory-heading">
           <svg class="hw-inventory-icon" aria-hidden="true"><use href="#hw-symbol-cpu"/></svg>
@@ -1188,11 +1199,13 @@ $(function () {
         $('#hw-firmware-diagnostics').prop('open', true);
         $('#hw-firmware-diagnostics > summary').trigger('focus');
     });
-    $('#hw-firmware-settings-link').on('click', event => {
+    function openFirmwareSettings(event) {
         event.preventDefault();
         $('#hw-tab-settings').tab('show');
         $('#hw-settings-firmware-title').trigger('focus');
-    });
+    }
+    $('#hw-firmware-settings-link').on('click', openFirmwareSettings);
+    $('#hw-firmware-reference-settings').on('click', openFirmwareSettings);
     function firmwareContext(environment) {
         return environment === 'container' ? 'FreeBSD jail detected. Visible identity can be inherited from the host.' :
             environment === 'virtual' ? 'Virtual machine detected. This is guest-reported identity.' :
@@ -1211,6 +1224,7 @@ $(function () {
         $('#hw-firmware-context').text(data.identity ? [firmwareContext(environment), conflict || unidentified].filter(Boolean).join(' ') :
             (data.message || 'Could not read hardware identity or access is denied.'));
         renderHwFirmwareEvidence(data, firmwareFields);
+        renderHwFirmwareSupport(data, snapshot?.device_profile);
         renderDetectionReport(data, environment);
         const errors = $('#hw-firmware-error-list').empty(), notices = $('#hw-firmware-notices').empty();
         let hasFailure = false, hasNotice = false;
@@ -1246,7 +1260,7 @@ $(function () {
         const links = $('#hw-firmware-links').empty();
         let hasLinks = false;
         if (data.vendor) {
-            [['Manufacturer', data.vendor.website], ['Support', data.vendor.support], ['BIOS/UEFI releases', data.vendor.firmware]].forEach(([label, url]) => {
+            [['Manufacturer', data.vendor.website], ['Support', data.vendor.support], ['Firmware / downloads', data.vendor.firmware]].forEach(([label, url]) => {
                 if (typeof url === 'string' && /^https:\/\/[a-z0-9.-]+(?:\/|$)/i.test(url)) {
                     if (!hasLinks && environment !== 'physical') {
                         $('<p></p>').text('Manufacturer links use the reported identity and do not verify the physical host.').appendTo(links);
@@ -1657,9 +1671,9 @@ $(function () {
     function renderDeviceProfile(profile) {
         const status = profile?.match_status || 'unavailable';
         const labels = {
-            detected: 'Verified by local identity: ' + (profile?.name || 'known profile'),
+            detected: 'Hardware profile match; manufacturer and board revision are not verified: ' + (profile?.name || 'known profile'),
             administrator_selected: 'Administrator-selected profile: ' + (profile?.name || 'known profile'),
-            not_detected: 'No device profile was verified from local identity. Confirm the exact model in Settings before selecting one.',
+            not_detected: 'No device profile matched local hardware. Confirm the exact model in Settings before selecting one.',
             unavailable: 'Device profile could not be read from the current snapshot.'
         };
         $('#hw-device-profile-status').text(labels[status] || labels.unavailable);
@@ -1684,7 +1698,7 @@ $(function () {
         const links = $('#hw-device-profile-links').empty();
         (Array.isArray(profile?.links) ? profile.links : []).forEach(item => {
             const url = typeof item?.url === 'string' ? item.url : '';
-            if (/^https:\/\/(?:cwwk\.net|www\.cwwkipc\.com|doc\.x86pi\.cn|drive\.google\.com|www\.intel\.com)(?:\/|$)/.test(url)) {
+            if (/^https:\/\/(?:cwwk\.com|cwwk\.net|www\.cwwkipc\.com|doc\.x86pi\.cn|drive\.google\.com|www\.intel\.com)(?:\/|$)/.test(url)) {
                 $('<a class="btn btn-default" target="_blank" rel="noopener noreferrer"></a>')
                     .text(typeof item.label === 'string' ? item.label : 'Official source')
                     .attr('href', url)

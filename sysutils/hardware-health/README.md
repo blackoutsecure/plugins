@@ -57,7 +57,7 @@ Control local sampling, retention, display units, and optional readers.
 | Network | Correlate carrier and error counters with assigned interfaces, the active default route, and configured backup paths. Gateway loss and latency remain in native Gateway Status. |
 | Storage | Report native NVMe temperature and warning state plus disk/ZFS inventory. Optional SMART readers can add more detail; no disk tests are started. |
 | Cooling | Report exposed CPU, auxiliary, ACPI, and fan evidence. Unsupported or permission-limited sources remain marked unavailable. |
-| Firmware | Separate reported firmware identity, actual boot method, release date, UEFI capability, and CPU microcode evidence. |
+| Firmware | Show reported BIOS and motherboard identity, clearly labeled manual board references, manufacturer support links, and opt-in checks for supported BIOS catalogs. |
 | Microcode | Distinguish the reported CPU vendor, applicable Intel/AMD plugin, installed package, and running revision. It does not install or apply microcode. |
 | Integration | Reuse OPNsense ACLs, MVC, configd, cron, dashboard widgets, syslog, and supplemental Health RRD feeds. |
 | Export | Export bounded JSON or filtered CSV for the selected history window. |
@@ -74,6 +74,10 @@ Hardware Health is read-only. It does **not**:
 
 There are no automatic uploads. Exports omit serials, network addresses, raw
 logs, and raw DMI data. Review exported operational inventory before sharing.
+Manual motherboard references are unverified and are not used to select or
+compare firmware. A matching device profile does not establish a board model,
+revision, manufacturer, or BIOS compatibility. CWWK update availability
+requires confirmation with the manufacturer.
 
 ## Requirements
 

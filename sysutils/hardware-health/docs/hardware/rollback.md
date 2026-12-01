@@ -15,6 +15,10 @@ stable; releases must handle added JSON fields and cache tables safely.
 Do not install a differently named release over this package or rely on
 compatibility routes or data migration hooks.
 
+Manual motherboard references live in the OPNsense configuration rather than
+the collector settings file. Older packages do not display those references;
+keep a configuration backup before changing versions.
+
 The manual web GUI restart briefly interrupts web sessions, not firewall
 or network services. The package never performs it automatically.
 If restoring data becomes necessary, suspend only the sampler through Settings

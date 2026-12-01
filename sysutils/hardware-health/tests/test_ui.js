@@ -15,6 +15,9 @@ assert(settingsForm.includes('hardwarehealth.general.device_profile') &&
     model.includes('<cwwk_adln_sfp_n100>CWWK CW-S1/S2/S6/S8') &&
     model.includes('<cwwk_nseries_6port>CWWK N-series 4 x I226-V + 2 x SFP+ active-cooling'),
     'the native form and model expose the CWWK profile');
+assert(['reference_manufacturer', 'reference_model', 'reference_revision'].every(name =>
+    settingsForm.includes('hardwarehealth.general.' + name) && model.includes(`<${name} type="TextField">`)),
+    'manual motherboard references are saved separately from detected identity');
 assert(html.includes('hw-overview-grid') && html.includes('class="panel panel-default" aria-labelledby="hw-compute-title"'),
     'overview uses native themed panels');
 assert(!html.includes('hw-tab-tables') && !html.includes('hw-open-timeline'),
@@ -203,7 +206,9 @@ const sample = {
         operating_conditions: ['Profile selection does not change thresholds.'], notes: [],
         fan: {physical_fan: true, physical_evidence: 'Owner confirmed the factory fan is installed.',
             tachometer_requirement: 'An attached ncthwm(4) RPM sysctl is required.'},
-        links: [{label: 'CWWK product page', url: 'https://cwwk.net/products/example'}]
+        links: [{label: 'CWWK product page', url: 'https://cwwk.net/products/example'},
+            {label: 'CWWK reference chassis', url: 'https://cwwk.com/products/example'},
+            {label: 'Untrusted host', url: 'https://cwwk.com.example.invalid/'}]
     },
     sources: {}, errors: [{source: 'sysctl', code: 'command_not_installed',
         message: 'sysctl is not installed', severity: 'warning'}]
@@ -416,6 +421,70 @@ assert(appended.some(item => item.target === '#hw-device-profile-facts' &&
     item.label === '4 x Intel I226-V 2.5GbE'));
 assert(officialLinks.some(link => link.label === 'CWWK product page' &&
     link.href.startsWith('https://cwwk.net/')));
+assert(officialLinks.some(link => link.label === 'CWWK reference chassis' &&
+    link.href.startsWith('https://cwwk.com/')), 'official CWWK profile links are not filtered out');
+assert(!officialLinks.some(link => link.label === 'Untrusted host'),
+    'a lookalike hostname is not accepted as a CWWK link');
+sample.device_profile.match_status = 'detected';
+saveSettings();
+assert(texts['#hw-device-profile-status'].includes('manufacturer and board revision are not verified'),
+    'a topology match is not presented as a verified board');
+sample.device_profile.match_status = 'administrator_selected';
+saveSettings();
+
+const supportContext = {$};
+vm.runInNewContext(firmwareEvidenceScript, supportContext);
+const cwwkSupport = {name: 'CWWK', website: 'https://cwwk.com/', support: 'https://cwwk.com/pages/contact',
+    firmware: 'https://www.cwwkipc.com/technical-downloads/'};
+const protectliSupport = {name: 'Protectli', website: 'https://protectli.com/', support: 'https://kb.protectli.com/',
+    firmware: 'https://kb.protectli.com/kb/bios-versions-for-the-vault/'};
+const supportProfile = {id: 'cwwk_nseries_6port', match_status: 'detected'};
+const supportData = {environment: 'physical', identity: {}, support_vendors: [cwwkSupport, protectliSupport],
+    manual_reference: {status: 'not_set'}};
+const supportStart = officialLinks.length;
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert(sectionText('#hw-firmware-support-links').includes('Possible CWWK reference from hardware topology (not verified): CWWK'));
+assert(texts['#hw-firmware-support-message'].includes('CWWK update availability is not checked automatically'));
+assert(officialLinks.slice(supportStart).some(link => link.href === cwwkSupport.support) &&
+    officialLinks.slice(supportStart).some(link => link.href === cwwkSupport.firmware),
+    'a topology match exposes clearly unverified manufacturer support and downloads');
+supportData.identity = {system_manufacturer: 'Another OEM'};
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert.strictEqual(roots['#hw-firmware-support-links'].children.length, 0,
+    'a topology match does not override a reported different manufacturer');
+supportData.manual_reference = {status: 'present', manufacturer: 'cwwk', model: 'CW-Example', revision: 'V1.1'};
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert(texts['#hw-firmware-manual-reference'].includes('Administrator-provided, not verified:') &&
+    texts['#hw-firmware-manual-reference'].includes('CW-Example') &&
+    sectionText('#hw-firmware-support-links').includes('Administrator-provided (not verified): CWWK'));
+supportData.vendor = protectliSupport;
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert(sectionText('#hw-firmware-support-links').includes('Reported manufacturer: Protectli') &&
+    sectionText('#hw-firmware-support-links').includes('Administrator-provided (not verified): CWWK'),
+    'reported and manually entered manufacturers remain separate');
+delete supportData.vendor;
+supportData.identity = {};
+supportData.manual_reference = {status: 'not_set'};
+supportData.environment = 'virtual';
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert.strictEqual(roots['#hw-firmware-support-links'].children.length, 0,
+    'guest topology cannot identify the host manufacturer');
+supportData.environment = 'physical';
+supportData.support_vendors = null;
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert(texts['#hw-firmware-support-message'].includes('could not be loaded'));
+supportData.manual_reference = {status: 'invalid'};
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert(texts['#hw-firmware-manual-reference'].includes('invalid'));
+delete supportData.manual_reference;
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert(texts['#hw-firmware-manual-reference'].includes('could not be read'));
+supportData.support_vendors = [cwwkSupport];
+supportData.manual_reference = {status: 'present', manufacturer: '<script>', model: 'CW-Example'};
+supportContext.renderHwFirmwareSupport(supportData, supportProfile);
+assert(texts['#hw-firmware-manual-reference'].includes('<script>') &&
+    texts['#hw-firmware-support-message'].includes('No support links'),
+    'untrusted manual text remains plain text and cannot create links');
 assert(renderedText.includes('42.5 °C') && renderedText.includes('-4.25 dBm'),
     'SFP DOM values are shown with units when the native driver exposes them');
 assert.strictEqual(ajaxRequests.length, 0, 'page load must not check online');

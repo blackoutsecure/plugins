@@ -4,6 +4,7 @@ namespace OPNsense\HardwareHealth\Api;
 
 use OPNsense\Base\ApiControllerBase;
 use OPNsense\Core\Backend;
+use OPNsense\HardwareHealth\HardwareHealth;
 
 class FirmwareController extends ApiControllerBase
 {
@@ -29,7 +30,24 @@ class FirmwareController extends ApiControllerBase
 
     public function identityAction()
     {
-        return $this->readResult('firmware_identity');
+        $result = $this->readResult('firmware_identity');
+        if ($result['status'] !== 'failed') {
+            $settings = (new HardwareHealth())->general;
+            $reference = [
+                'manufacturer' => trim((string)$settings->reference_manufacturer),
+                'model' => trim((string)$settings->reference_model),
+                'revision' => trim((string)$settings->reference_revision),
+            ];
+            foreach ($reference as $value) {
+                if (preg_match('~^[A-Za-z0-9 .,_()+:/#-]{0,80}$~D', $value) !== 1) {
+                    $result['manual_reference'] = ['status' => 'invalid'];
+                    return $result;
+                }
+            }
+            $result['manual_reference'] = ['status' => array_filter($reference, 'strlen') ? 'present' : 'not_set']
+                + $reference;
+        }
+        return $result;
     }
 
     public function microcodeAction()

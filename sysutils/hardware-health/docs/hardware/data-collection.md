@@ -8,6 +8,7 @@ is controlled by OPNsense.
 | --- | --- |
 | Platform/runtime | CPU model, architecture, logical count, memory bytes, OS/OPNsense release, hypervisor, jail state, boot method, and boot time. Latest private cache, JSON export, and local numeric context. |
 | Board/BIOS | Manufacturer, product/model, revision/date, SKU/family, board and embedded-controller firmware, UEFI capability, and sanitized CPU/DMI fields. Serial, asset tag, UUID, and raw DMI are omitted. |
+| Manual board reference | Optional administrator-entered manufacturer, model, and revision are stored in the OPNsense configuration and shown separately as unverified. Do not enter serial numbers or secrets. These values are not included in collector snapshots, exports, metrics feeds, or catalog requests. |
 | Thermal | Kernel node names, Celsius values, CPU frequency, ACPI zone fields, and selected trip points. Missing readings remain missing. |
 | Fan tachometers | Locally exposed `fan`/RPM sysctl name, unsigned RPM value and active/0-RPM interpretation. PWM/control/state fields and all non-fan sysctl output are discarded. No speed changes. |
 | Storage | Validated device names, transport, bounded model/size, ATA SMART status/counters, NVMe warning and health counters, temperatures, and ZFS state. No WWN, serial, PCI path, or raw SMART output. |

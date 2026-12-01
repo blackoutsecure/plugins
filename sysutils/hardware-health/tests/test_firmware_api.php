@@ -49,10 +49,28 @@ namespace OPNsense\Core {
     }
 }
 
+namespace OPNsense\HardwareHealth {
+    class HardwareHealth
+    {
+        public static $reference = [
+            'reference_manufacturer' => '',
+            'reference_model' => '',
+            'reference_revision' => '',
+        ];
+        public $general;
+
+        public function __construct()
+        {
+            $this->general = (object)self::$reference;
+        }
+    }
+}
+
 namespace {
     require __DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/HardwareHealth/Api/FirmwareController.php';
 
     use OPNsense\Core\Backend;
+    use OPNsense\HardwareHealth\HardwareHealth;
     use OPNsense\HardwareHealth\Api\FirmwareController;
 
     function check($condition, $message)
@@ -79,10 +97,34 @@ namespace {
         $result = $controller->identityAction();
         check($result['status'] === 'not_checked' && Backend::$calls === ['hardware-health firmware_identity'],
             'Read-only firmware identity must not write settings.');
+        check($result['manual_reference']['status'] === 'not_set',
+            'Missing manual board details remain distinct from detected identity.');
+        HardwareHealth::$reference = [
+            'reference_manufacturer' => ' CWWK ',
+            'reference_model' => 'CW-Example',
+            'reference_revision' => 'V1.1',
+        ];
+        Backend::$calls = [];
+        $result = $controller->identityAction();
+        check($result['manual_reference'] === [
+            'status' => 'present', 'manufacturer' => 'CWWK', 'model' => 'CW-Example', 'revision' => 'V1.1',
+        ] && Backend::$calls === ['hardware-health firmware_identity'],
+            'Manual board details are returned only as a separate local reference.');
+        foreach (["<script>", "line\nbreak", str_repeat('x', 81)] as $invalid) {
+            HardwareHealth::$reference['reference_model'] = $invalid;
+            check($controller->identityAction()['manual_reference'] === ['status' => 'invalid'],
+                'Invalid saved references are reported without exposing their content.');
+        }
+        HardwareHealth::$reference['reference_model'] = 'CW-Example';
+        HardwareHealth::$reference['reference_revision'] = '0';
+        check($controller->identityAction()['manual_reference']['revision'] === '0',
+            'A zero-valued revision is still a reported manual reference.');
         Backend::$calls = [];
         $result = $controller->checkAction();
         check($result['online_enabled'] === true && $result['status'] === 'manual_review',
             'A saved opt-in takes effect for the authorized online check.');
+        check(!isset($result['manual_reference']),
+            'Manual board details do not enter the catalog check.');
         check(Backend::$calls === ['template reload OPNsense/HardwareHealth', 'hardware-health firmware_check'],
             'The authorized POST synchronizes only the plugin template.');
 

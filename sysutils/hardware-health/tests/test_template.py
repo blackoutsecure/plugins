@@ -84,6 +84,11 @@ unknown = {
     for metric in ("cpu_usage", "memory", "swap", "disk_space")
     for severity in ("warn", "critical")
 }
+unknown.update({
+    "reference_manufacturer": "CWWK",
+    "reference_model": "CW-Example",
+    "reference_revision": "V1.1",
+})
 unknown_settings.read_string(template.render(OPNsense={"hardwarehealth": {
     "general": {**unknown, "firmware_system_check": "1", "redact": "0", "smartctl": "1"}
 }}))

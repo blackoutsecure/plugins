@@ -41,6 +41,9 @@
 - Simplified hardware and source status indicators to accessible green checks,
   yellow caution triangles, and red critical X marks, while keeping unknown and
   disabled data distinct.
+- Added manufacturer support links and optional administrator-provided board
+  references, without treating topology matches or manual entries as verified
+  hardware identity or firmware compatibility.
 - Converted CPU and NVMe threshold inputs and labels with the temperature
   unit selector while retaining whole Celsius values in saved settings.
 - Added a Settings About section with installed versions, dependency status,

@@ -12,6 +12,8 @@ use crate::{
 
 pub const CATALOG: &str = "https://kb.protectli.com/kb/bios-versions-for-the-vault/";
 const DECISO_CATALOG: &str = "https://docs.opnsense.org/hardware/bios.html";
+pub const CWWK_SUPPORT: &str = "https://cwwk.com/pages/contact";
+pub const CWWK_DOWNLOADS: &str = "https://www.cwwkipc.com/technical-downloads/";
 const fn request(url: &'static str) -> [&'static str; 16] {
     [
         "-q",
@@ -102,6 +104,8 @@ pub struct Check {
     pub online_enabled: bool,
     pub recommended_catalog: Option<&'static str>,
     pub selected_catalog: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub support_vendors: Option<Vec<Vendor>>,
     pub errors: Vec<SourceError>,
 }
 
@@ -120,15 +124,14 @@ pub fn vendor(identity: &FirmwareIdentity) -> Option<Vendor> {
     let name = identity
         .system_manufacturer
         .as_deref()
-        .or(identity.board_manufacturer.as_deref())?
-        .to_ascii_lowercase();
+        .or(identity.board_manufacturer.as_deref())?;
+    vendor_by_name(name)
+}
+
+fn vendor_by_name(name: &str) -> Option<Vendor> {
+    let name = name.to_ascii_lowercase();
     let (name, website, support, firmware) = if name == "cwwk" {
-        (
-            "CWWK",
-            "https://cwwk.net/",
-            "https://doc.x86pi.cn/#/docs/fs/VXCQuW3XQSosL8RRJL2ixp/161",
-            "https://doc.x86pi.cn/#/docs/fs/VXCQuW3XQSosL8RRJL2ixp/191",
-        )
+        ("CWWK", "https://cwwk.com/", CWWK_SUPPORT, CWWK_DOWNLOADS)
     } else if name == "protectli" {
         (
             "Protectli",
@@ -208,6 +211,25 @@ pub fn vendor(identity: &FirmwareIdentity) -> Option<Vendor> {
         support,
         firmware,
     })
+}
+
+fn support_vendors() -> Result<Vec<Vendor>, &'static str> {
+    [
+        "CWWK",
+        "Protectli",
+        "Deciso",
+        "Dell",
+        "Lenovo",
+        "Supermicro",
+        "ASUS",
+        "ASRock",
+        "GIGABYTE",
+        "HP",
+        "HPE",
+    ]
+    .into_iter()
+    .map(|name| vendor_by_name(name).ok_or("A manufacturer support reference is missing."))
+    .collect()
 }
 
 fn is_deciso(name: &str) -> bool {
@@ -335,6 +357,15 @@ pub fn cached(
         false,
         now,
     );
+    match support_vendors() {
+        Ok(vendors) => result.support_vendors = Some(vendors),
+        Err(message) => result.errors.push(SourceError {
+            source: "firmware_support".into(),
+            code: Availability::CollectorFailed,
+            severity: crate::domain::Severity::Warning,
+            message: message.into(),
+        }),
+    }
     result.observation = snapshot.meta["inventory_at"]
         .as_str()
         .and_then(|value| value.parse::<Timestamp>().ok())
@@ -374,7 +405,7 @@ fn check(
     let mut out = Check { status: Status::NotChecked, environment, checked_at: None, identity, observation: None, vendor, latest: None,
         message: "No online check has run. Only official catalog metadata is read; firmware is never downloaded or installed.".into(),
         online_enabled: settings.firmware_online, recommended_catalog: detected.map(FirmwareCatalog::label),
-        selected_catalog: selected.unwrap_or(FirmwareCatalog::Auto).label(),
+        selected_catalog: selected.unwrap_or(FirmwareCatalog::Auto).label(), support_vendors: None,
         errors };
     if !online {
         if environment == Environment::Container {
@@ -867,11 +898,28 @@ mod tests {
             let result = cached(&settings, &native, snapshot, now);
             let observation = result
                 .observation
+                .as_ref()
                 .context("expected cached firmware evidence")?;
             assert_eq!(observation.inventory_at, inventory_at);
             assert_eq!(observation.boot_method.as_deref(), Some("UEFI"));
             assert_eq!(observation.booted_at.is_some(), expected);
+            let cwwk = result
+                .support_vendors
+                .as_ref()
+                .and_then(|vendors| vendors.iter().find(|vendor| vendor.name == "CWWK"))
+                .context("missing CWWK support reference")?;
+            assert_eq!(cwwk.support, CWWK_SUPPORT);
+            assert_eq!(cwwk.firmware, CWWK_DOWNLOADS);
         }
+        let disabled = Settings::parse("[general]\nfirmware_online=0\n")?;
+        let result = cached(&disabled, &native, Snapshot::new(now, Some(&disabled)), now);
+        assert!(
+            result
+                .support_vendors
+                .as_ref()
+                .is_some_and(|vendors| vendors.iter().any(|vendor| vendor.name == "CWWK")),
+            "local manufacturer links do not depend on online checks"
+        );
         assert_eq!(
             native.requests.get(),
             0,
