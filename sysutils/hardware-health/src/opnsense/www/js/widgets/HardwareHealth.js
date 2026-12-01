@@ -1,5 +1,6 @@
 import { temperatureDisplay } from '/ui/js/hardware-health-temperature.js';
-import { hardwareStatus } from '/ui/js/hardware-health-status.js';
+// OPNsense cache-busts dashboard widgets, but not their imported modules.
+import { hardwareStatus } from '/ui/js/hardware-health-status.js?v=d06dfaa14bafcea6';
 
 export default class HardwareHealth extends BaseWidget {
     constructor(config) {

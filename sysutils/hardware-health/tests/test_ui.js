@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('assert');
+const {createHash} = require('crypto');
 const fs = require('fs');
 const vm = require('vm');
 const html = fs.readFileSync('src/opnsense/mvc/app/views/OPNsense/HardwareHealth/index.volt', 'utf8');
@@ -281,8 +282,8 @@ function $(arg) {
 }
 for (const [state, label, icon, color] of [
     ['ok', 'Carrier up', 'fa-check', 'text-success'],
-    ['attention', 'Attention', 'fa-times', 'text-warning'],
-    ['warning', 'Warning', 'fa-times', 'text-warning'],
+    ['attention', 'Attention', 'fa-exclamation-triangle', 'text-warning'],
+    ['warning', 'Warning', 'fa-exclamation-triangle', 'text-warning'],
     ['critical', 'Critical', 'fa-times-circle', 'text-danger'],
     ['neutral', 'Disabled', 'fa-minus', 'text-muted'],
     ['unknown', 'Unknown', 'fa-question-circle', 'text-muted'],
@@ -977,6 +978,8 @@ assert(!sectionText('#hw-routing-context').includes('igc1') && sectionText('#hw-
 assert(sectionText('#hw-routing-context').includes('+2 CRC errors'));
 assert.strictEqual(statusIndicator('#hw-routing-context', 'Carrier up')?.attributes['data-state'], 'ok');
 assert.strictEqual(statusIndicator('#hw-routing-context', '+2 CRC errors')?.attributes['data-state'], 'warning');
+assert(statusIndicator('#hw-routing-context', '+2 CRC errors').children[0].classes.has('fa-exclamation-triangle'),
+    'network warnings use the caution triangle');
 assert.strictEqual(statusIndicator('#hw-inventory-spare-table', 'No carrier')?.attributes['data-state'], 'neutral',
     'an unassigned inactive port is not shown as a failure');
 sample.nic[2].status = 'no carrier';
@@ -989,6 +992,8 @@ assert.strictEqual(classStates['#hw-inventory-spare-ports:hidden'], false);
 assert.strictEqual(texts['#hw-recent-link-events'], 'Logged link changes in the last hour: 0');
 assert(renderedText.includes('Ethernet 10Gbase-Twinax <full-duplex>'), 'full media stays plain text in inventory');
 assert.strictEqual(statusIndicator('#hw-category-network', 'Warning')?.attributes['data-state'], 'warning');
+assert(statusIndicator('#hw-category-network', 'Warning').children[0].classes.has('fa-exclamation-triangle'),
+    'overview warnings use the caution triangle');
 assert.strictEqual(quickNote('network', 'Configured backup link'), 'Link trouble: igc3');
 assert.strictEqual(quickNote('network', 'Current default route'), 'No new errors in comparable counters');
 assert(texts['#hw-overview-diagnosis'].includes('OPT1 (igc3): CRC errors +2'));
@@ -1157,7 +1162,12 @@ assert.strictEqual(texts['#hw-about-intel'], 'Matches CPU');
 
 async function checkDashboardWidget() {
     const widgetPath = 'src/opnsense/www/js/widgets/HardwareHealth.js';
-    const widget = fs.readFileSync(widgetPath, 'utf8').replace('export default class', 'globalThis.Widget = class');
+    const widgetSource = fs.readFileSync(widgetPath, 'utf8');
+    const statusHash = createHash('sha256')
+        .update(fs.readFileSync('src/opnsense/www/js/hardware-health-status.js')).digest('hex').slice(0, 16);
+    assert(widgetSource.includes(`from '/ui/js/hardware-health-status.js?v=${statusHash}'`),
+        'the dashboard imports the current status module instead of a stale cached version');
+    const widget = widgetSource.replace('export default class', 'globalThis.Widget = class');
     let response = {status: 'disabled'};
     const translations = {disabled: 'Disabled', stale: 'Stale', collector_failed: 'Read failed',
         not_exposed: 'No measurements', status: 'Hardware status', warning: 'Drive alerts',
@@ -1214,6 +1224,8 @@ async function checkDashboardWidget() {
     await instance.onWidgetTick();
     assert.deepStrictEqual(rendered(), ['Stale']);
     assert.strictEqual(indicators()[0].attributes['data-state'], 'warning');
+    assert(indicators()[0].children[0].classes.has('fa-exclamation-triangle'),
+        'dashboard warnings use the caution triangle');
     response = {status: 'present', nvme: [{device: '/dev/nvme0', temperature_c: null, critical_warning: 0}],
         nic: [{name: 'ix0', link_up: false, counters: {crc_errs: 2}}]};
     await instance.onWidgetTick();

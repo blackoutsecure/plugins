@@ -8,9 +8,10 @@ firmware tools.
 Open it at **Reporting > Hardware** (`/ui/hardwarehealth`) or add the
 **Hardware Vitals** dashboard widget.
 
-Status icons use a green check for normal or available, a yellow X for
-attention, and a red X for critical failures. A gray symbol means unknown,
-disabled, or not applicable; it is not a healthy reading. Hover for details.
+Status icons use a green check for normal or available, a yellow caution
+triangle for warnings, and a red X for critical failures. A gray symbol means
+unknown, disabled, or not applicable; it is not a healthy reading. Hover for
+details.
 
 > Hardware Health 0.3.0 is a release candidate and is not yet in the official
 > OPNsense plugin catalog. It is licensed under the

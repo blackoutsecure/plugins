@@ -1,8 +1,8 @@
 export function hardwareStatus(state, description) {
     const variants = {
         ok: ['fa-check', 'text-success', 'Healthy'],
-        attention: ['fa-times', 'text-warning', 'Attention'],
-        warning: ['fa-times', 'text-warning', 'Warning'],
+        attention: ['fa-exclamation-triangle', 'text-warning', 'Attention'],
+        warning: ['fa-exclamation-triangle', 'text-warning', 'Warning'],
         critical: ['fa-times-circle', 'text-danger', 'Critical'],
         neutral: ['fa-minus', 'text-muted', 'Not applicable'],
         unknown: ['fa-question-circle', 'text-muted', 'Unknown']
