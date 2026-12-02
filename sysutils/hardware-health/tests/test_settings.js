@@ -103,7 +103,8 @@ assert.strictEqual(ui['#hw-catalog-feedback'].classes.hidden, false);
 assert.strictEqual(ui['#hw-save'].disabled, true, 'save waits for dependency check');
 const packages = {'os-hardware-health': '0.3.0', sqlite3: '3.54.1,1', dmidecode: '3.7', curl: null,
     smartmontools: '7.5_3', x86info: '1.31.s03_1', 'os-cpu-microcode-intel': '1.1_1', 'os-cpu-microcode-amd': null};
-dependencies[0].doneCallback({smartmontools: false, dmidecode: true, curl: true, x86info: true, packages});
+dependencies[0].doneCallback({smartmontools: false, dmidecode: true, curl: true, x86info: true, efivar: true, packages});
+assert(ui['#hw-about-efi-reader'].text.includes('FreeBSD base-system tool'));
 assert.strictEqual(reported.smartmontools, false, 'dependency state is available to source notices');
 assert.strictEqual(packageText('os-hardware-health'), 'Installed · 0.3.0');
 assert.strictEqual(packageText('sqlite3'), 'Installed · 3.54.1,1');
@@ -127,7 +128,8 @@ fields.auto_refresh.checked = true;
 fields.auto_refresh.events.change();
 assert(!fields.page_refresh_interval.disabled);
 assert.strictEqual(fields.page_refresh_interval.value, '120', 'toggling refresh preserves its interval preference');
-assert(ui['#hw-dependencies-status'].text.includes('local package database'));
+assert(ui['#hw-dependencies-status'].text.includes('Required package(s) not found: curl'),
+    'a usable base-system command does not hide a missing required package registration');
 assert.strictEqual(ui['#hw-sampling-prerequisite'].classes.hidden, false);
 assert.strictEqual(ui['#hw-sharing-prerequisite'].classes.hidden, false);
 const setUnit = value => {
@@ -204,9 +206,9 @@ assert.strictEqual(reported.dmidecode, true, 'stale dependency checks cannot ove
 assert.strictEqual(packageText('os-hardware-health'), 'Installed · 0.3.0');
 ui['#hw-dependencies-retry'].events.click();
 dependencies[5].doneCallback({smartmontools: false, dmidecode: false, curl: false,
-    packages: {...packages, sqlite3: null, smartmontools: null, dmidecode: null}});
+    packages: {...packages, sqlite3: null, smartmontools: null, dmidecode: null, curl: null, x86info: null}});
 assert.strictEqual(packageText('sqlite3'), 'Not installed');
-assert(ui['#hw-dependencies-status'].text.includes('Required package(s) not found: sqlite3, smartmontools, dmidecode'));
+assert(ui['#hw-dependencies-status'].text.includes('Required package(s) not found: sqlite3, smartmontools, dmidecode, curl, x86info'));
 ui['#hw-dependencies-retry'].events.click();
 dependencies[6].doneCallback({smartmontools: true, dmidecode: 'unknown', curl: true});
 assert(ui['#hw-save'].disabled && ui['#hw-dependencies-status'].text.includes('Could not check local packages'));

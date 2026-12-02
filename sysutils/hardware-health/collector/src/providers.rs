@@ -633,6 +633,18 @@ const CONTRACTS: &[(&str, &str, &str, &str)] = &[
     ),
     ("boot_mode", "FreeBSD boot method", "boot_mode", "slow"),
     (
+        "secure_boot",
+        "FreeBSD read-only EFI SecureBoot variable",
+        "efi_secure_boot",
+        "slow",
+    ),
+    (
+        "efi_setup_mode",
+        "FreeBSD read-only EFI SetupMode variable",
+        "efi_setup_mode",
+        "slow",
+    ),
+    (
         "cpu",
         "FreeBSD CPU thermal sysctls",
         "cpu_temperature",

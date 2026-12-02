@@ -346,6 +346,8 @@ pub fn cached(
                     | "inventory"
                     | "boot_mode"
                     | "boot_time"
+                    | "efi_secure_boot"
+                    | "efi_setup_mode"
             )
         })
         .collect();

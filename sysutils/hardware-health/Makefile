@@ -5,7 +5,7 @@ PLUGIN_MAINTAINER=	N/A
 PLUGIN_WWW=		https://github.com/blackoutsecure/plugins/tree/master/sysutils/hardware-health
 PLUGIN_LICENSE=		BSD2CLAUSE
 PLUGIN_TIER=		4
-PLUGIN_DEPENDS=		sqlite3 smartmontools dmidecode
+PLUGIN_DEPENDS=		sqlite3 smartmontools dmidecode curl x86info
 
 .if make(upgrade)
 .error "Use make package and pkg add -f; delete-first upgrades are blocked to preserve local diagnostic state"

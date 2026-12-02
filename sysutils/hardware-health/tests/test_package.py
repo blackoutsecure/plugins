@@ -35,7 +35,7 @@ def manifest(path):
     assert data["maintainer"] == "N/A"
     assert data["licenselogic"] == "single"
     assert data["licenses"] == ["BSD2CLAUSE"]
-    assert set(data["deps"]) == {"sqlite3", "smartmontools", "dmidecode"}
+    assert set(data["deps"]) == {"sqlite3", "smartmontools", "dmidecode", "curl", "x86info"}
     files = {pathlib.PurePosixPath(f.lstrip("/")) for f in data["files"]}
     license_dir = pathlib.PurePosixPath("usr/local/share/licenses") / PACKAGE
     assert len([f for f in files if "cron.d" in f.parts]) == 1

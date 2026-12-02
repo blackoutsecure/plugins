@@ -716,7 +716,7 @@
           </div>
         </section>
         <h3 id="hw-dependency-title">{{ lang._('Dependencies') }}</h3>
-        <p>{{ lang._('SQLite, smartmontools and dmidecode are package dependencies. Repository installs resolve them automatically; local package installs need the dependencies installed or their package archives alongside the plugin. Their additional readings remain optional in Settings. Changing these settings does not install or remove packages.') }}</p>
+        <p>{{ lang._('SQLite, smartmontools, dmidecode, curl and x86info are required package dependencies. Repository installs resolve them automatically; local package installs need the dependencies installed or their package archives alongside the plugin. SMART and extended DMI readings remain optional in Settings. Changing these settings does not install or remove packages.') }}</p>
         <p id="hw-dependencies-status" role="status">{{ lang._('Checking local packages and commands...') }}</p>
         <table class="table table-condensed table-striped hw-about-table" aria-labelledby="hw-dependency-title">
           <thead>
@@ -733,27 +733,32 @@
               <td>{{ lang._('Local sample history') }}</td>
             </tr>
             <tr>
-              <th scope="row"><code>smartmontools</code><span class="hw-about-package-kind">{{ lang._('Included dependency') }}</span></th>
+              <th scope="row"><code>smartmontools</code><span class="hw-about-package-kind">{{ lang._('Required') }}</span></th>
               <td data-package="smartmontools">{{ lang._('Checking...') }}</td>
               <td>{{ lang._('NVMe model and firmware; optional ATA SMART') }}
                 <span id="hw-about-smart-guidance" class="hw-about-context"></span></td>
             </tr>
             <tr>
-              <th scope="row"><code>dmidecode</code><span class="hw-about-package-kind">{{ lang._('Included dependency') }}</span></th>
+              <th scope="row"><code>dmidecode</code><span class="hw-about-package-kind">{{ lang._('Required') }}</span></th>
               <td data-package="dmidecode">{{ lang._('Checking...') }}</td>
               <td>{{ lang._('Extended system, board and BIOS identity') }}
                 <span id="hw-about-dmi-guidance" class="hw-about-context"></span></td>
             </tr>
             <tr>
-              <th scope="row"><code>curl</code><span class="hw-about-package-kind">{{ lang._('Optional') }}</span></th>
+              <th scope="row"><code>curl</code><span class="hw-about-package-kind">{{ lang._('Required') }}</span></th>
               <td data-package="curl">{{ lang._('Checking...') }}</td>
               <td>{{ lang._('Manual BIOS/UEFI catalog checks') }}</td>
             </tr>
             <tr>
-              <th scope="row"><code>x86info</code><span class="hw-about-package-kind">{{ lang._('Optional') }}</span></th>
+              <th scope="row"><code>x86info</code><span class="hw-about-package-kind">{{ lang._('Required') }}</span></th>
               <td data-package="x86info">{{ lang._('Checking...') }}</td>
               <td>{{ lang._('Reads the running microcode revision; does not apply updates') }}
                 <span id="hw-about-x86info-guidance" class="hw-about-context"></span></td>
+            </tr>
+            <tr>
+                <th scope="row"><code>efivar(8)</code><span class="hw-about-package-kind">{{ lang._('FreeBSD base-system tool') }}</span></th>
+                <td id="hw-about-efi-reader">{{ lang._('Checking...') }}</td>
+                <td>{{ lang._('Read-only Secure Boot and EFI setup-mode state. Only these two variables are queried; keys and boot entries are never read or changed.') }}</td>
             </tr>
             <tr>
               <th scope="row"><code>ncthwm(4)</code><span class="hw-about-package-kind">{{ lang._('Optional FreeBSD kernel driver') }}</span></th>
@@ -818,6 +823,9 @@
         <a id="hw-firmware-settings-link" href="#hw-settings-firmware-title">{{ lang._('Open firmware checks in Settings') }}</a>.
       </p>
       <p id="hw-firmware-context" role="status"></p>
+      <p id="hw-firmware-extended-note" class="hw-inventory-note hidden">{{ lang._('Extended DMI reading is disabled. Enable dmidecode in Settings for reported firmware sizes and capability flags. This cannot recover identifiers that the firmware leaves blank or fills with placeholders.') }}</p>
+      <p class="hw-inventory-note">{{ lang._('Saved firmware inventory') }}: <time id="hw-firmware-inventory-read">—</time>.
+        {{ lang._('Static inventory refreshes periodically and after reader settings change. Page refresh reloads saved evidence; it does not scan or flash firmware.') }}</p>
       <div id="hw-firmware-errors" class="alert alert-warning hidden" role="alert">
         <strong>{{ lang._('Some firmware sources could not be read') }}</strong>
         <ul id="hw-firmware-error-list"></ul>
@@ -833,8 +841,14 @@
             <div class="hw-inventory-fact"><dt>{{ lang._('BIOS vendor') }}</dt><dd id="hw-firmware-vendor">—</dd></div>
             <div class="hw-inventory-fact"><dt>{{ lang._('Boot method') }}</dt><dd id="hw-firmware-boot-mode">—</dd></div>
             <div class="hw-inventory-fact"><dt>{{ lang._('UEFI capability') }}</dt><dd id="hw-firmware-uefi">—</dd></div>
+            <div class="hw-inventory-fact"><dt>{{ lang._('SMBIOS version') }}</dt><dd id="hw-firmware-smbios-version">—</dd></div>
+            <div class="hw-inventory-fact"><dt>{{ lang._('Firmware ROM size') }}</dt><dd id="hw-firmware-rom-size">—</dd></div>
+            <div class="hw-inventory-fact"><dt>{{ lang._('Secure Boot') }}</dt><dd id="hw-firmware-secure-boot">—</dd></div>
+            <div class="hw-inventory-fact"><dt>{{ lang._('EFI setup mode') }}</dt><dd id="hw-firmware-setup-mode">—</dd></div>
           </dl>
           <p class="hw-inventory-note">{{ lang._('Boot method describes how the system started. UEFI capability describes what firmware supports. Neither reports Secure Boot status.') }}</p>
+          <p id="hw-firmware-boot-security-note" class="hw-inventory-note"></p>
+          <p class="hw-inventory-note">{{ lang._('Secure Boot and setup mode are separate read-only EFI-variable observations. Missing or unreadable values are unknown, not disabled. Firmware capability flags are vendor-reported, not compatibility or health tests.') }}</p>
         </section>
         <section aria-labelledby="hw-firmware-dates-title">
           <div class="hw-inventory-heading">
@@ -1163,7 +1177,12 @@ $(function () {
         system_sku: 'System SKU', system_family: 'System family', board_manufacturer: 'Motherboard manufacturer',
         board_product: 'Motherboard model', board_revision: 'Motherboard revision', bios_vendor: 'BIOS vendor',
         bios_version: 'BIOS version', bios_date: 'BIOS date', bios_revision: 'Platform firmware revision',
-        firmware_revision: 'Embedded controller firmware revision', uefi_supported: 'UEFI capability (not boot mode)'
+        firmware_revision: 'Embedded controller firmware revision', uefi_supported: 'UEFI capability (not boot mode)',
+        smbios_version: 'SMBIOS version', smbios_entry_point: 'SMBIOS entry-point format',
+        bios_rom_size: 'Firmware ROM size', bios_runtime_size: 'Firmware runtime size',
+        firmware_upgradeable: 'Firmware upgrade capability', acpi_supported: 'ACPI capability',
+        usb_legacy_supported: 'Legacy USB capability', bios_boot_specification_supported: 'BIOS boot specification capability',
+        secure_boot_enabled: 'Secure Boot (EFI variable)', setup_mode: 'EFI setup mode (EFI variable)'
     };
     function catalogDetection(data, environment) {
         const identity = data.identity;
@@ -1207,14 +1226,14 @@ $(function () {
             identity.conflicting_fields ? 'Conflicting identity' : matched ? 'Supported catalog matched' :
                 hasModel ? 'No supported catalog matched' : 'System and motherboard model not reported';
         const issues = Array.isArray(data.errors) ? data.errors : [];
-        const sources = ['virtualization', 'smbios', 'dmidecode'].map(name => {
+        const sources = ['virtualization', 'smbios', 'dmidecode', 'efi_secure_boot', 'efi_setup_mode'].map(name => {
             const issue = issues.find(item => item && item.source === name);
             const state = issue && Object.hasOwn(sourceLabels, issue.code) ? sourceLabels[issue.code] :
                 identity && !issue ? 'No error reported' : 'Unknown';
             return name + ': ' + state;
         });
         const presence = Object.entries(firmwareFields).map(([key, label]) => {
-            const available = key === 'uefi_supported' ? typeof identity?.[key] === 'boolean' : reported(key);
+            const available = typeof identity?.[key] === 'boolean' || reported(key);
             return label + ': ' + (!identity ? 'Unknown' : available ? 'Reported' : 'Not reported');
         });
         $('#hw-catalog-report').text(['BIOS/UEFI auto-detection', 'Environment: ' + systems[environment],
@@ -1967,6 +1986,8 @@ $(function () {
     function render(data, preserveSelection = false) {
         configureRefresh(data.meta?.page_refresh_interval_seconds);
         const previousEnvironment = snapshotEnvironment();
+        const inventoryChanged = typeof data.meta?.inventory_at === 'string' &&
+            data.meta.inventory_at !== snapshot?.meta?.inventory_at;
         snapshot = data;
         snapshotFailed = false;
         renderReaderGuidance();
@@ -1984,7 +2005,10 @@ $(function () {
         renderRange(preserveSelection);
         renderInventoryTables();
         renderFirmwareViews();
-        if (microcodeRequest > 0 && previousEnvironment !== snapshotEnvironment()) loadMicrocode();
+        if (inventoryChanged && firmwareIdentityRequest > 0) {
+            firmwareLoaded = false;
+            loadFirmware();
+        } else if (microcodeRequest > 0 && previousEnvironment !== snapshotEnvironment()) loadMicrocode();
     }
     function refresh(preserveSelection = false) {
         const request = ++snapshotRequest;

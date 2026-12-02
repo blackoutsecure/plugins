@@ -98,6 +98,8 @@ impl Sources for Appliance {
             }
             (Tool::Kenv, ["-q", "smbios.system.maker"]) => "ACME",
             (Tool::Kenv, _) => "Example",
+            (Tool::Efivar, _) if self.partial => return Err(ReadError::PermissionDenied),
+            (Tool::Efivar, _) => "%00\n",
             (Tool::Sysctl, SYSTEM_IDENTITY) => "hw.model: Example CPU\nkern.vm_guest: none",
             (Tool::Sysctl, INVENTORY_NODES) => {
                 "hw.model: Example CPU\nhw.machine: amd64\nhw.machine_arch: amd64\n\

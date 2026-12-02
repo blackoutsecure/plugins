@@ -8,6 +8,12 @@ use crate::{
 };
 
 pub const NATIVE_FIELDS: &[(&str, &str, &str)] = &[
+    ("smbios.version", "BIOS Information", "SMBIOS Version"),
+    (
+        "smbios.entry_point_type",
+        "BIOS Information",
+        "SMBIOS Entry Point",
+    ),
     ("smbios.bios.vendor", "BIOS Information", "Vendor"),
     ("smbios.bios.version", "BIOS Information", "Version"),
     ("smbios.bios.reldate", "BIOS Information", "Release Date"),
@@ -34,6 +40,19 @@ pub const NATIVE_FIELDS: &[(&str, &str, &str)] = &[
     ("smbios.planar.version", "Base Board Information", "Version"),
 ];
 
+pub const EFI_VARIABLES: &[(&str, &str, &str)] = &[
+    (
+        "efi_secure_boot",
+        "8be4df61-93ca-11d2-aa0d-00e098032b8c-SecureBoot",
+        "Secure Boot enabled",
+    ),
+    (
+        "efi_setup_mode",
+        "8be4df61-93ca-11d2-aa0d-00e098032b8c-SetupMode",
+        "UEFI setup mode",
+    ),
+];
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct FirmwareIdentity {
     pub conflicting_fields: bool,
@@ -51,6 +70,16 @@ pub struct FirmwareIdentity {
     pub bios_revision: Option<String>,
     pub firmware_revision: Option<String>,
     pub uefi_supported: Option<bool>,
+    pub smbios_version: Option<String>,
+    pub smbios_entry_point: Option<String>,
+    pub bios_rom_size: Option<String>,
+    pub bios_runtime_size: Option<String>,
+    pub firmware_upgradeable: Option<bool>,
+    pub acpi_supported: Option<bool>,
+    pub usb_legacy_supported: Option<bool>,
+    pub bios_boot_specification_supported: Option<bool>,
+    pub secure_boot_enabled: Option<bool>,
+    pub setup_mode: Option<bool>,
 }
 
 fn useful(value: &str) -> Option<String> {
@@ -107,6 +136,13 @@ impl FirmwareIdentity {
                 .all(|value| value.eq_ignore_ascii_case(&first))
                 .then_some(first)
         };
+        let boolean = |name| {
+            field("BIOS Information", name).and_then(|value| match value.as_str() {
+                "Yes" => Some(true),
+                "No" => Some(false),
+                _ => None,
+            })
+        };
         Self {
             conflicting_fields,
             system_manufacturer: field("System Information", "Manufacturer"),
@@ -122,13 +158,17 @@ impl FirmwareIdentity {
             bios_date: field("BIOS Information", "Release Date"),
             bios_revision: field("BIOS Information", "BIOS Revision"),
             firmware_revision: field("BIOS Information", "Firmware Revision"),
-            uefi_supported: field("BIOS Information", "UEFI supported").and_then(|v| {
-                match v.as_str() {
-                    "Yes" => Some(true),
-                    "No" => Some(false),
-                    _ => None,
-                }
-            }),
+            uefi_supported: boolean("UEFI supported"),
+            smbios_version: field("BIOS Information", "SMBIOS Version"),
+            smbios_entry_point: field("BIOS Information", "SMBIOS Entry Point"),
+            bios_rom_size: field("BIOS Information", "ROM Size"),
+            bios_runtime_size: field("BIOS Information", "Runtime Size"),
+            firmware_upgradeable: boolean("Firmware upgradeable"),
+            acpi_supported: boolean("ACPI supported"),
+            usb_legacy_supported: boolean("USB legacy supported"),
+            bios_boot_specification_supported: boolean("BIOS boot specification supported"),
+            secure_boot_enabled: boolean("Secure Boot enabled"),
+            setup_mode: boolean("UEFI setup mode"),
         }
     }
 }
@@ -189,10 +229,22 @@ pub fn collect(out: &mut Snapshot, settings: &Settings, native: &impl Sources) {
                     _ => "",
                 };
             }
-            if section == "BIOS Information" && line.trim() == "UEFI is supported" {
+            let capability = match (section, line.trim()) {
+                ("BIOS Information", "UEFI is supported") => Some("UEFI supported"),
+                ("BIOS Information", "Firmware is upgradeable" | "BIOS is upgradeable") => {
+                    Some("Firmware upgradeable")
+                }
+                ("BIOS Information", "ACPI is supported") => Some("ACPI supported"),
+                ("BIOS Information", "USB legacy is supported") => Some("USB legacy supported"),
+                ("BIOS Information", "BIOS boot specification is supported") => {
+                    Some("BIOS boot specification supported")
+                }
+                _ => None,
+            };
+            if let Some(name) = capability {
                 rows.push(Identity {
                     section: section.into(),
-                    field: "UEFI supported".into(),
+                    field: name.into(),
                     value: "Yes".into(),
                 });
             }
@@ -220,6 +272,8 @@ pub fn collect(out: &mut Snapshot, settings: &Settings, native: &impl Sources) {
                     "SKU Number",
                     "BIOS Revision",
                     "Firmware Revision",
+                    "ROM Size",
+                    "Runtime Size",
                     "Socket Designation",
                     "Signature",
                     "External Clock",
@@ -257,6 +311,34 @@ pub fn collect(out: &mut Snapshot, settings: &Settings, native: &impl Sources) {
             }) {
                 out.board.push(row);
             }
+        }
+    }
+    out.firmware_identity = FirmwareIdentity::from_rows(&out.board);
+}
+
+pub fn collect_efi(out: &mut Snapshot, native: &impl Sources) {
+    for &(source, variable, name) in EFI_VARIABLES {
+        if out.platform.boot_method.as_deref() != Some("UEFI") {
+            out.issue(
+                source,
+                Availability::NotExposed,
+                "EFI runtime state requires a confirmed UEFI boot",
+            );
+            continue;
+        }
+        let state = native
+            .command(Tool::Efivar, &["-p", "-A", "-N", "-n", variable])
+            .and_then(|value| match value.trim() {
+                "%00" => Ok(false),
+                "%01" => Ok(true),
+                _ => Err(crate::platform::ReadError::InvalidOutput),
+            });
+        if let Some(enabled) = out.observed(source, state) {
+            out.board.push(Identity {
+                section: "BIOS Information".into(),
+                field: name.into(),
+                value: if enabled { "Yes" } else { "No" }.into(),
+            });
         }
     }
     out.firmware_identity = FirmwareIdentity::from_rows(&out.board);
@@ -311,7 +393,9 @@ mod tests {
                 (Tool::Dmi, ["-t", "0,1,2,3,4"]) => {
                     let fixture = "BIOS Information\n\tVendor: American Megatrends Inc.\n\tVersion: TEST011\n\
                     \tRelease Date: 08/01/2021\n\tBIOS Revision: 5.19\n\tFirmware Revision: 1.2\n\
-                    \tCharacteristics:\n\t\tUEFI is supported\n\
+                    \tROM Size: 16 MiB\n\tRuntime Size: 64 KiB\n\
+                    \tCharacteristics:\n\t\tUEFI is supported\n\t\tFirmware is upgradeable\n\
+                    \t\tACPI is supported\n\t\tUSB legacy is supported\n\t\tBIOS boot specification is supported\n\
                     System Information\n\tManufacturer: Protectli\n\tProduct Name: FW4B\n\
                     \tVersion: 1.0\n\tSKU Number: SKU-4\n\tFamily: Vault\n\tSerial Number: PRIVATE-SERIAL\n\tUUID: PRIVATE-UUID\n\
                     Base Board Information\n\tManufacturer: Protectli\n\tProduct Name: FW4B\n\tVersion: 2.0\n\
@@ -359,6 +443,13 @@ mod tests {
             assert_eq!(id.bios_revision.as_deref(), Some("5.19"));
             assert_eq!(id.firmware_revision.as_deref(), Some("1.2"));
             assert_eq!(id.uefi_supported, Some(true));
+            assert_eq!(id.bios_rom_size.as_deref(), Some("16 MiB"));
+            assert_eq!(id.bios_runtime_size.as_deref(), Some("64 KiB"));
+            assert_eq!(id.firmware_upgradeable, Some(true));
+            assert_eq!(id.acpi_supported, Some(true));
+            assert_eq!(id.usb_legacy_supported, Some(true));
+            assert_eq!(id.bios_boot_specification_supported, Some(true));
+            assert_eq!(id.secure_boot_enabled, None);
             assert!(!serde_json::to_string(&snapshot)?.contains("PRIVATE-"));
         }
         Ok(())
@@ -430,5 +521,107 @@ mod tests {
         assert!(id.board_product.is_none());
         assert!(id.bios_version.is_none());
         assert!(id.conflicting_fields);
+    }
+
+    struct EfiState(&'static str);
+
+    impl Sources for EfiState {
+        fn command(&self, tool: Tool, args: &[&str]) -> Result<String, ReadError> {
+            assert!(tool.allows(args));
+            match (tool, args) {
+                (Tool::Kenv, ["-q", "-N"]) => {
+                    Ok("smbios.version\nsmbios.entry_point_type\nsmbios.system.serial".into())
+                }
+                (Tool::Kenv, ["-q", "smbios.version"]) => Ok("3.6".into()),
+                (Tool::Kenv, ["-q", "smbios.entry_point_type"]) => Ok("v3 (64-bit)".into()),
+                (Tool::Efivar, ["-p", "-A", "-N", "-n", name]) => {
+                    if name.ends_with("-SetupMode") {
+                        Ok("%01\n".into())
+                    } else if self.0 == "missing" {
+                        Err(ReadError::MissingCommand)
+                    } else if self.0 == "denied" {
+                        Err(ReadError::PermissionDenied)
+                    } else {
+                        Ok(self.0.into())
+                    }
+                }
+                _ => panic!("firmware state must not query unrelated variables or identifiers"),
+            }
+        }
+        fn devices(&self) -> Result<Vec<String>, ReadError> {
+            panic!("no storage scan")
+        }
+        fn tail(&self, _: &str) -> Result<String, ReadError> {
+            panic!("no log reads")
+        }
+    }
+
+    #[test]
+    fn efi_state_distinguishes_disabled_enabled_and_unreadable_values() -> Result<()> {
+        let settings = Settings::parse("")?;
+        for (value, expected) in [
+            ("%00\n", Some(false)),
+            ("%01\n", Some(true)),
+            ("%02", None),
+            ("", None),
+            ("missing", None),
+            ("denied", None),
+        ] {
+            let mut out = Snapshot::new(Timestamp::now(), Some(&settings));
+            out.platform.boot_method = Some("UEFI".into());
+            collect(&mut out, &settings, &EfiState(value));
+            collect_efi(&mut out, &EfiState(value));
+            assert_eq!(
+                out.firmware_identity.secure_boot_enabled, expected,
+                "{value}"
+            );
+            assert_eq!(out.firmware_identity.setup_mode, Some(true));
+            assert_eq!(out.firmware_identity.smbios_version.as_deref(), Some("3.6"));
+            assert_eq!(
+                out.firmware_identity.smbios_entry_point.as_deref(),
+                Some("v3 (64-bit)")
+            );
+            assert_eq!(
+                out.sources["efi_secure_boot"] == Availability::Present,
+                expected.is_some()
+            );
+            assert_eq!(
+                out.errors
+                    .iter()
+                    .any(|issue| issue.source == "efi_secure_boot"),
+                expected.is_none()
+            );
+            assert!(!serde_json::to_string(&out)?.contains("smbios.system.serial"));
+        }
+        for boot in [None, Some("BIOS")] {
+            let mut out = Snapshot::new(Timestamp::now(), Some(&settings));
+            out.platform.boot_method = boot.map(String::from);
+            collect(&mut out, &settings, &PartialNative { fail_read: false });
+            collect_efi(&mut out, &PartialNative { fail_read: false });
+            assert_eq!(out.firmware_identity.secure_boot_enabled, None);
+            assert_eq!(out.sources["efi_secure_boot"], Availability::NotExposed);
+        }
+        for args in [
+            vec!["-l"],
+            vec!["-w", "-n", EFI_VARIABLES[0].1],
+            vec!["-D", "-n", EFI_VARIABLES[0].1],
+            vec![
+                "-p",
+                "-A",
+                "-N",
+                "-n",
+                "8be4df61-93ca-11d2-aa0d-00e098032b8c-PK",
+            ],
+            vec![
+                "-p",
+                "-A",
+                "-N",
+                "-n",
+                "8be4df61-93ca-11d2-aa0d-00e098032b8c-BootOrder",
+            ],
+        ] {
+            assert!(!Tool::Efivar.allows(&args));
+        }
+        Ok(())
     }
 }

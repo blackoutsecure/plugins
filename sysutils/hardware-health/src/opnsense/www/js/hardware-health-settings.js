@@ -79,6 +79,9 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     }
 
     function renderPackages(data, checking = false) {
+        $('#hw-about-efi-reader').text(checking ? 'Checking...' : typeof data?.efivar !== 'boolean' ?
+            'Availability not checked' : data.efivar ?
+                'Available · FreeBSD base-system tool; no separate package version' : 'Not found in the base system');
         for (const cell of packageCells) {
             const name = cell.dataset.package;
             const version = data?.packages?.[name], executable = data?.[name];
@@ -148,7 +151,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
             }
             dependencies = data;
             renderPackages(data);
-            const missing = data.packages && ['sqlite3', 'smartmontools', 'dmidecode']
+            const missing = data.packages && ['sqlite3', 'smartmontools', 'dmidecode', 'curl', 'x86info']
                 .filter(name => data.packages[name] === null);
             $('#hw-dependencies-status').text(!data.packages ?
                 'Package versions could not be checked. Feature availability still uses the command checks.' :

@@ -89,7 +89,7 @@ requires confirmation with the manufacturer.
 ## Requirements
 
 - OPNsense on a matching FreeBSD `amd64` appliance or supported guest.
-- The package depends on `sqlite3`, `smartmontools`, and `dmidecode`.
+- The package depends on `sqlite3`, `smartmontools`, `dmidecode`, `curl`, and `x86info`.
   Repository installs resolve them automatically; local package installation
   requires them installed or their package archives alongside the candidate.
 - Rust and Python are build dependencies only; neither is needed to run the
@@ -102,7 +102,7 @@ Included readers remain optional to enable in Settings:
 | `smartmontools` | NVMe identity and optional native ATA SMART detail |
 | `dmidecode` | Extended system, board, processor, and BIOS identity |
 
-Other optional tools:
+Other included readers:
 
 | Tool | Adds |
 | --- | --- |
@@ -110,6 +110,14 @@ Other optional tools:
 | `curl` | On-demand check of fixed official firmware metadata endpoints |
 
 The separate `os-smart` and `os-dmidecode` plugins are not required.
+
+BIOS evidence includes native SMBIOS version/entry-point format and, when
+extended DMI reading is enabled, reported ROM/runtime sizes and firmware
+capability flags. FreeBSD's base-system `efivar(8)` reads only the `SecureBoot`
+and `SetupMode` booleans after a confirmed UEFI boot. Unreadable state remains
+unknown; no keys, boot entries, EFI variables, or firmware are changed.
+An exact saved-inventory timestamp distinguishes these readings from a live
+scan. An open BIOS view reloads its evidence when a new inventory arrives.
 
 Fan RPM requires an attached FreeBSD `ncthwm(4)` driver for a supported
 controller and exposed RPM sysctls. About shows the module file and running

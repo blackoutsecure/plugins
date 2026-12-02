@@ -105,6 +105,7 @@ impl Environment {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tool {
     Kenv,
+    Efivar,
     FirmwareCatalog,
     Pkg,
     X86info,
@@ -131,6 +132,9 @@ impl Tool {
             (Self::Kenv, ["-q", key]) => crate::identity::NATIVE_FIELDS
                 .iter()
                 .any(|(name, _, _)| name == key),
+            (Self::Efivar, ["-p", "-A", "-N", "-n", key]) => crate::identity::EFI_VARIABLES
+                .iter()
+                .any(|(_, name, _)| name == key),
             (Self::FirmwareCatalog, args) => {
                 args == crate::firmware::CATALOG_ARGS || args == crate::firmware::DECISO_ARGS
             }
@@ -182,6 +186,7 @@ impl Tool {
     fn paths(self) -> &'static [&'static str] {
         match self {
             Self::Kenv => &["/bin/kenv"],
+            Self::Efivar => &["/usr/sbin/efivar"],
             Self::FirmwareCatalog => &["/usr/local/bin/curl", "/usr/bin/curl"],
             Self::Pkg => &["/usr/sbin/pkg"],
             Self::X86info => &["/usr/local/bin/x86info", "/usr/local/sbin/x86info"],

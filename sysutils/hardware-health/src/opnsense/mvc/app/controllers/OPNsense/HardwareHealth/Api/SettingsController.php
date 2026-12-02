@@ -64,6 +64,7 @@ class SettingsController extends ApiMutableModelControllerBase
             'dmidecode' => is_executable('/usr/local/sbin/dmidecode'),
             'curl' => is_executable('/usr/local/bin/curl') || is_executable('/usr/bin/curl'),
             'x86info' => is_executable('/usr/local/bin/x86info') || is_executable('/usr/local/sbin/x86info'),
+            'efivar' => is_executable('/usr/sbin/efivar'),
             'fan_driver' => [
                 'module_file' => is_file('/boot/kernel/ncthwm.ko') || is_file('/boot/modules/ncthwm.ko'),
                 'kernel_release' => php_uname('r'),

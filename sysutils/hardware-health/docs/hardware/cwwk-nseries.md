@@ -147,7 +147,7 @@ The profile is read-only and uses these native providers:
 | 82599ES status/counters | `ifconfig` and `dev.ix.N.mac_stats` where exposed |
 | SFP identity/DOM | `ifconfig -m -v` with bounded numeric parsing and serial redaction |
 | NVMe health/temperature | `nvmecontrol logpage -r -p 2` |
-| Local package/CPU microcode | `pkg query` and optional `x86info`; no module loading |
+| Local package/CPU microcode | `pkg query` and included `x86info` where the running revision is exposed; no module loading |
 | SMBIOS/BIOS identity | native `kenv smbios.*`, optionally `dmidecode` |
 
 The NICs do not expose a reliable onboard temperature through the supported

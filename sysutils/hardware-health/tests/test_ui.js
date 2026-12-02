@@ -101,7 +101,7 @@ assert(dependencySection.includes('id="hw-dependencies-status" role="status"') &
     ['os-hardware-health', 'sqlite3', 'curl', 'smartmontools', 'dmidecode', 'x86info', 'os-smart', 'os-dmidecode',
         'os-cpu-microcode-intel', 'os-cpu-microcode-amd'].every(name => dependencySection.includes(`data-package="${name}"`)),
     'About displays status and version for the package and each dependency');
-assert(dependencySection.includes('SQLite, smartmontools and dmidecode are package dependencies') &&
+assert(dependencySection.includes('SQLite, smartmontools, dmidecode, curl and x86info are required package dependencies') &&
     dependencySection.includes('id="hw-about-thermal-driver"') &&
     dependencySection.includes('id="hw-about-thermal-readings"') &&
     dependencySection.includes('href="/ui/core/firmware#packages"') &&
@@ -605,7 +605,7 @@ assert(texts['#hw-settings-firmware-recommendation'].includes('BIOS vendor alone
 assert(texts['#hw-catalog-identity'].includes('PRIVATE-VENDOR'), 'the actual BIOS vendor stays on the local page');
 assert.strictEqual(classStates['#hw-firmware-dates:hidden'], true, 'invalid release dates cannot produce a span');
 assert.strictEqual(texts['#hw-firmware-date-note'], 'No usable BIOS release date was reported.');
-assert.strictEqual(texts['#hw-firmware-fields-bios'], '4 / 6 reported', 'coverage measures reported fields, not validity or health');
+assert.strictEqual(texts['#hw-firmware-fields-bios'], '4 / 16 reported', 'coverage measures reported fields, not validity or health');
 const tabsBeforeDiagnostics = tabShows.length;
 handlers['#hw-catalog-diagnostics-link:click']({preventDefault() {}});
 assert.deepStrictEqual(tabShows.slice(tabsBeforeDiagnostics), ['#hw-tab-firmware']);
@@ -618,8 +618,18 @@ assert(copied[0].includes('Outcome: System and motherboard model not reported') 
     copied[0].includes('UEFI capability (not boot mode): Reported') && copied[0].includes('dmidecode: Collector failed'));
 assert(!/PRIVATE|192\.0\.2\.7/.test(copied[0]), 'a copied report includes only allowlisted diagnostic facts');
 assert.strictEqual(ajaxRequests.length, 0, 'viewing or copying diagnostic text never starts a check or sends anything');
+firmwareResult = {...recognized, identity: {...recognized.identity, smbios_version: '3.6',
+    bios_rom_size: '16 MiB', bios_runtime_size: '64 KiB', secure_boot_enabled: false,
+    setup_mode: true, firmware_upgradeable: true}};
+saveSettings();
+assert.strictEqual(texts['#hw-firmware-secure-boot'], 'Disabled');
+assert.strictEqual(texts['#hw-firmware-setup-mode'], 'Enabled');
+assert.strictEqual(texts['#hw-firmware-smbios-version'], '3.6');
+assert.strictEqual(texts['#hw-firmware-rom-size'], '16 MiB');
+assert(texts['#hw-firmware-boot-security-note'].includes('no platform key is enrolled'));
 firmwareResult = recognized;
 saveSettings();
+assert.strictEqual(texts['#hw-firmware-secure-boot'], 'Not reported', 'unreadable state is not disabled');
 handlers['#hw-firmware-settings-link:click']({preventDefault() {}});
 assert.strictEqual(tabShows.at(-1), '#hw-tab-settings');
 assert.strictEqual(focuses.at(-1), '#hw-settings-firmware-title');
@@ -1662,6 +1672,27 @@ function checkUnavailableFirmwareSample() {
     assert(texts['#hw-settings-firmware-recommendation'].includes('Hardware sampling is disabled.'),
         'saving retries identity even after a previous unavailable response');
 }
+function checkFirmwareInventoryRefresh() {
+    sample.meta.environment = 'physical';
+    sample.meta.page_refresh_interval_seconds = 30;
+    sample.meta.inventory_at = '2026-01-02T00:00:00Z';
+    firmwareResult = {status: 'not_checked', environment: 'physical', inventory_status: 'present',
+        identity: {bios_version: 'OLD'}, observation: {inventory_at: sample.meta.inventory_at}, errors: []};
+    runUi();
+    handlers['a[href="#hw-firmware"]:shown.bs.tab']();
+    assert.strictEqual(texts['#hw-firmware-version'], 'OLD');
+    const identityRequests = () => getRequests.filter(url => url === '/api/hardwarehealth/firmware/identity').length;
+    const before = identityRequests();
+    sample.meta.inventory_at = '2026-01-02T06:00:00Z';
+    firmwareResult = {...firmwareResult, identity: {bios_version: 'NEW'},
+        observation: {inventory_at: sample.meta.inventory_at}};
+    intervals.at(-1).callback();
+    assert.strictEqual(texts['#hw-firmware-version'], 'NEW', 'a new saved inventory refreshes an already open BIOS view');
+    assert.strictEqual(identityRequests(), before + 1);
+    assert.strictEqual(attrs['#hw-firmware-inventory-read:datetime'], '2026-01-02T06:00:00.000Z');
+    intervals.at(-1).callback();
+    assert.strictEqual(identityRequests(), before + 1, 'ordinary thermal samples do not re-read firmware evidence');
+}
 Promise.all(blobs.map(blob => blob.text())).then(async ([json, csv, filtered, windowJson, windowCsv, guestJson, guestCsv]) => {
     const temperatureCsv = await temperatureCsvBlob.text();
     const csvRows = temperatureCsv.split('\r\n').map(line => [...line.matchAll(/"((?:[^"]|"")*)"/g)]
@@ -1692,6 +1723,7 @@ Promise.all(blobs.map(blob => blob.text())).then(async ([json, csv, filtered, wi
     await checkDashboardWidget();
     checkFreshGuestFirmwareReview();
     checkUnavailableFirmwareSample();
+    checkFirmwareInventoryRefresh();
     assert(!getRequests.some(url => url.startsWith('/api/core/firmware/')),
         'microcode reports installed packages without requesting native update status');
     console.log('Missing-source rendering, filtered exports, dashboard and firmware check smoke checks passed.');

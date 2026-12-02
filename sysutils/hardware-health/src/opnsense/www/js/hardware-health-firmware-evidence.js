@@ -79,7 +79,9 @@ function renderHwFirmwareEvidence(data, fields) {
     const calendar = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'});
     const reported = value => typeof value === 'string' && value.trim() !== '';
     const present = value => typeof value === 'boolean' || reported(value);
-    const reading = value => !data.identity ? 'Unavailable' : typeof value === 'boolean' ? (value ? 'Supported' : 'Not supported') :
+    const reading = (value, key) => !data.identity ? 'Unavailable' : typeof value === 'boolean' ?
+        ['secure_boot_enabled', 'setup_mode'].includes(key) ? (value ? 'Enabled' : 'Disabled') :
+            (value ? 'Supported' : 'Not supported') :
         reported(value) ? value : 'Not reported';
 
     function releaseDate(value) {
@@ -98,8 +100,27 @@ function renderHwFirmwareEvidence(data, fields) {
         ['version', identity.bios_version],
         ['vendor', identity.bios_vendor],
         ['boot-mode', observation.boot_method],
-        ['uefi', identity.uefi_supported]
-    ].forEach(([name, value]) => $('#hw-firmware-' + name).text(reading(value)));
+        ['uefi', identity.uefi_supported],
+        ['smbios-version', identity.smbios_version],
+        ['rom-size', identity.bios_rom_size],
+        ['secure-boot', identity.secure_boot_enabled, 'secure_boot_enabled'],
+        ['setup-mode', identity.setup_mode, 'setup_mode']
+    ].forEach(([name, value, key]) => $('#hw-firmware-' + name).text(reading(value, key)));
+    const inventoryTime = Date.parse(observation.inventory_at);
+    const inventoryRead = $('#hw-firmware-inventory-read');
+    if (Number.isFinite(inventoryTime)) {
+        inventoryRead.text(new Date(inventoryTime).toLocaleString())
+            .attr('datetime', new Date(inventoryTime).toISOString());
+    } else {
+        inventoryRead.text('Unavailable').removeAttr('datetime');
+    }
+    $('#hw-firmware-boot-security-note').text(identity.setup_mode === true ?
+        'EFI setup mode is enabled: no platform key is enrolled. Review firmware settings and OPNsense boot compatibility before making changes.' :
+        identity.secure_boot_enabled === false ?
+            'Secure Boot is disabled. A UEFI boot does not imply Secure Boot is enabled.' :
+            'EFI state does not establish TPM presence, measured boot, firmware authenticity, or available updates.');
+    $('#hw-firmware-extended-note').toggleClass('hidden',
+        !(data.errors || []).some(issue => issue.source === 'dmidecode' && issue.code === 'disabled'));
 
     for (const group of ['system', 'board', 'bios']) {
         const rows = Object.entries(fields).filter(([key]) =>
@@ -108,7 +129,7 @@ function renderHwFirmwareEvidence(data, fields) {
         const count = rows.filter(([key]) => present(identity[key])).length;
         $('#hw-firmware-fields-' + group).text(data.identity ? count + ' / ' + rows.length + ' reported' : 'Unavailable');
         $('#hw-firmware-meter-' + group).attr('width', 100 * count / rows.length);
-        renderHwFirmwareRows($('#hw-firmware-' + group), rows.map(([key, label]) => [label, reading(identity[key])]));
+        renderHwFirmwareRows($('#hw-firmware-' + group), rows.map(([key, label]) => [label, reading(identity[key], key)]));
     }
 
     const released = releaseDate(identity.bios_date);

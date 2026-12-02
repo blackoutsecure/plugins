@@ -571,6 +571,7 @@ pub fn collect(
         }
         crate::identity::collect(&mut out, s, native);
         let environment = crate::providers::platform(&mut out, native);
+        crate::identity::collect_efi(&mut out, native);
         let microcode = crate::microcode::collect(
             native,
             out.platform.model.as_deref(),
