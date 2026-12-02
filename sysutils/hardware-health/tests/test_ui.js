@@ -187,7 +187,8 @@ const applianceMicrocode = {
     revisions: ['0x0000000000000021'], revision_status: 'present'
 };
 const sample = {
-    meta: {generated_at: '2026-01-01T00:00:00Z', environment: 'physical', limits: {max_csv: 100}},
+    meta: {generated_at: '2026-01-01T00:00:00Z', environment: 'physical',
+        page_refresh_interval_seconds: 30, limits: {max_csv: 100}},
     summary: {status: 'unknown', findings: []}, cpu: {cores: []}, acpi: {}, fans: [],
     nvme: [], nic: [{name: 'ix0', status: 'active', media: '10G', counters: {}}],
     sfp: [{interface: 'ix0', vendor: 'Intel', serial_number: '[redacted]',
@@ -388,7 +389,11 @@ const context = {$, document, window, navigator: {clipboard: {writeText(value) {
 }}}, Blob, Date, Number, Math, Object, Array, String,
     getComputedStyle(node) { return {color: seriesColors[node?.attributes?.['data-tone']] || themeColor, fontFamily: 'sans-serif'}; },
     URL: {createObjectURL(blob) { blobs.push(blob); return 'blob:test'; }, revokeObjectURL() {}},
-    setTimeout() {}, setInterval(callback, delay) { intervals.push({callback, delay}); },
+    setTimeout() {}, setInterval(callback, delay) {
+        const timer = {callback, delay, active: true};
+        intervals.push(timer);
+        return timer;
+    }, clearInterval(timer) { timer.active = false; },
     initHwSettings(save, callback) { saveSettings = save; reportDependencies = callback; },
     saveFormToEndpoint(url, form, callback) { callback(); }, ajaxCall(url, data, callback) { callback({status: 'ok'}); }};
 function runUi() {
@@ -429,6 +434,26 @@ delayedSnapshots.pop().fail();
 const afterPollFailure = getRequests.length;
 pollSnapshot();
 assert.strictEqual(getRequests.length, afterPollFailure + 1, 'polling recovers after a failed request');
+sample.meta.page_refresh_interval_seconds = 120;
+saveSettings();
+assert.strictEqual(intervals[0].active, false, 'saving a new interval cancels the previous timer');
+assert.strictEqual(intervals.at(-1).delay, 120000);
+const configuredTimer = intervals.at(-1);
+pollSnapshot();
+assert.strictEqual(intervals.at(-1), configuredTimer, 'ordinary snapshots do not restart an unchanged timer');
+sample.meta.page_refresh_interval_seconds = 0;
+saveSettings();
+assert.strictEqual(configuredTimer.active, false, 'turning auto-refresh off cancels its timer');
+const requestsWithRefreshOff = getRequests.length;
+pollSnapshot();
+documentEvents.visibilitychange();
+assert.strictEqual(getRequests.length, requestsWithRefreshOff, 'disabled refresh also suppresses return-to-tab reloads');
+saveSettings();
+assert(getRequests.length > requestsWithRefreshOff, 'saving settings still reloads readings when auto-refresh is off');
+sample.meta.page_refresh_interval_seconds = 30;
+saveSettings();
+assert.strictEqual(intervals.at(-1).delay, 30000);
+assert.strictEqual(intervals.filter(timer => timer.active).length, 1, 're-enabling refresh starts only one timer');
 uiFindings.visible = true;
 uiFindings.scrollHeight = 400;
 uiFindings.clientHeight = 180;
@@ -1656,6 +1681,7 @@ Promise.all(blobs.map(blob => blob.text())).then(async ([json, csv, filtered, wi
     assert.strictEqual(exported.timeline.length, 3);
     assert.strictEqual(exported.timeline[0].cpu.cores[0].temperature_c, 42);
     assert.strictEqual(exported.meta.temperature_display_unit, undefined, 'exports remain independent of the display preference');
+    assert.strictEqual(exported.meta.page_refresh_interval_seconds, undefined, 'page refresh preferences are not exported');
     assert.strictEqual(exported.events.length, 2);
     assert(windowCsv.includes(`"'\tbeep"`));
     assert(!windowCsv.includes('outside range'));

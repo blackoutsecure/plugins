@@ -11,10 +11,18 @@ use OPNsense\Routing\Gateways;
 
 class StatusController extends ApiControllerBase
 {
-    private function temperatureDisplayUnit(): string
+    private function presentationSettings(): array
     {
         $settings = new HardwareHealth();
-        return (string)$settings->general->temperature_display_unit === 'fahrenheit' ? 'fahrenheit' : 'celsius';
+        $interval = filter_var((string)($settings->general->page_refresh_interval ?? '30'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 15, 'max_range' => 3600],
+        ]);
+        return [
+            'temperature_display_unit' => (string)$settings->general->temperature_display_unit === 'fahrenheit' ?
+                'fahrenheit' : 'celsius',
+            'page_refresh_interval_seconds' => (string)($settings->general->auto_refresh ?? '1') === '0' ?
+                0 : ($interval === false ? 30 : $interval),
+        ];
     }
 
     public function dashboardAction()
@@ -24,7 +32,7 @@ class StatusController extends ApiControllerBase
             return ['status' => 'collector_failed'];
         }
         if ($result['status'] === 'present') {
-            $result['temperature_display_unit'] = $this->temperatureDisplayUnit();
+            $result['temperature_display_unit'] = $this->presentationSettings()['temperature_display_unit'];
         }
         return $result;
     }
@@ -215,7 +223,7 @@ class StatusController extends ApiControllerBase
         if ($cpuIdentity !== null) {
             $result['cpu_identity'] = $cpuIdentity;
         }
-        $result['meta']['temperature_display_unit'] = $this->temperatureDisplayUnit();
+        $result['meta'] = array_merge($result['meta'], $this->presentationSettings());
         $result['routing'] = $this->routingContext($result);
         return $result;
     }

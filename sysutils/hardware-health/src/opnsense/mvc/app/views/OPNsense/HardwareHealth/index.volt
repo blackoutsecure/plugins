@@ -950,6 +950,7 @@ $(function () {
     let snapshot = null, snapshotFailed = false, seconds = 3600, windowEnd, range, dependencies = null;
     let inventoryRows = [], eventRows = [], sourceRows = [], inventorySearching = false, snapshotRequest = 0;
     let snapshotPending = false;
+    let refreshTimer = null, refreshInterval = null;
     const tableSorts = new Map(), inventoryDisclosures = new Map();
     const timeline = initHwTimeline();
     const findingsList = document.getElementById('hw-all-findings');
@@ -1964,6 +1965,7 @@ $(function () {
         });
     }
     function render(data, preserveSelection = false) {
+        configureRefresh(data.meta?.page_refresh_interval_seconds);
         const previousEnvironment = snapshotEnvironment();
         snapshot = data;
         snapshotFailed = false;
@@ -2001,6 +2003,17 @@ $(function () {
                 renderReaderGuidance();
             }
         });
+    }
+    function refreshVisible() {
+        if (refreshInterval > 0 && !document.hidden && !snapshotPending) refresh(true);
+    }
+    function configureRefresh(seconds) {
+        const interval = Number.isInteger(seconds) && (seconds === 0 || seconds >= 15 && seconds <= 3600) ?
+            seconds : 30;
+        if (interval === refreshInterval) return;
+        if (refreshTimer !== null) clearInterval(refreshTimer);
+        refreshInterval = interval;
+        refreshTimer = interval ? setInterval(refreshVisible, interval * 1000) : null;
     }
     $('#hw-hardware-filter').on('input', renderInventoryTables);
     $('#hw-events-filter').on('input', renderEventTable);
@@ -2050,6 +2063,7 @@ $(function () {
             events: range.events
         });
         delete exportData.meta.temperature_display_unit;
+        delete exportData.meta.page_refresh_interval_seconds;
         download('hardware-health.json', JSON.stringify(exportData, null, 2), 'application/json');
     });
     $('#hw-csv').on('click', () => {
@@ -2088,10 +2102,6 @@ $(function () {
         if (microcodeRequest > 0) loadMicrocode();
     }, temperatureDisplay);
     refresh();
-    const refreshVisible = () => {
-        if (!document.hidden && !snapshotPending) refresh(true);
-    };
-    setInterval(refreshVisible, 30000);
     document.addEventListener('visibilitychange', refreshVisible);
 });
 </script>

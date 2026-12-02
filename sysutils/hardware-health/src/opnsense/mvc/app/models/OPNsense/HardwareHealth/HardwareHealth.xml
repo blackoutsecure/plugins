@@ -11,6 +11,8 @@
           <fahrenheit>°F</fahrenheit>
         </OptionValues>
       </temperature_display_unit>
+      <auto_refresh type="BooleanField"><default>1</default><Required>Y</Required></auto_refresh>
+      <page_refresh_interval type="IntegerField"><default>30</default><MinimumValue>15</MinimumValue><MaximumValue>3600</MaximumValue><Required>Y</Required></page_refresh_interval>
       <device_profile type="OptionField">
         <Default>auto</Default>
         <Required>Y</Required>

@@ -46,13 +46,19 @@ namespace OPNsense\HardwareHealth {
     class HardwareHealth
     {
         public static $savedUnit;
+        public static $savedAutoRefresh;
+        public static $savedPageInterval;
         public static int $loads = 0;
         public $general;
 
         public function __construct()
         {
             self::$loads++;
-            $this->general = (object)['temperature_display_unit' => self::$savedUnit];
+            $this->general = (object)[
+                'temperature_display_unit' => self::$savedUnit,
+                'auto_refresh' => self::$savedAutoRefresh,
+                'page_refresh_interval' => self::$savedPageInterval,
+            ];
         }
     }
 }
@@ -116,6 +122,7 @@ namespace {
         Backend::$response = '{"meta":{"read_only":true},"summary":{},"nvme":[{"temperature_c":42}]}';
         $snapshot = $controller->snapshotAction();
         check($snapshot['meta']['temperature_display_unit'] === $expected
+            && $snapshot['meta']['page_refresh_interval_seconds'] === 30
             && $snapshot['nvme'][0]['temperature_c'] === 42,
             'The snapshot reports the display preference without converting data.');
         Backend::$response = '{"status":"present","nvme":[{"temperature_c":42}],"nic":[]}';
@@ -124,6 +131,17 @@ namespace {
             && $dashboard['nvme'][0]['temperature_c'] === 42,
             'The widget API uses the saved preference and preserves Celsius readings.');
     }
+    Backend::$response = '{"meta":{},"summary":{}}';
+    foreach ([
+        ['0', '120', 0], ['1', '120', 120], ['1', '15', 15], ['1', '3600', 3600],
+        ['1', '14', 30], ['1', '3601', 30], ['1', 'invalid', 30],
+    ] as [$enabled, $interval, $expected]) {
+        HardwareHealth::$savedAutoRefresh = $enabled;
+        HardwareHealth::$savedPageInterval = $interval;
+        check($controller->snapshotAction()['meta']['page_refresh_interval_seconds'] === $expected,
+            'The page receives the saved refresh preference separately from sampler settings.');
+    }
+    HardwareHealth::$savedAutoRefresh = HardwareHealth::$savedPageInterval = null;
     Backend::$response = '{"status":"disabled"}';
     check($controller->dashboardAction() === ['status' => 'disabled'],
         'Disabled feeds do not expose metrics or presentation settings.');

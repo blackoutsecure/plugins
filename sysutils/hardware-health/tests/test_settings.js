@@ -10,7 +10,7 @@ const canonical = {cpu_warn: '80', nvme_warn: '70', cpu_critical: '95', nvme_cri
 const thresholdNames = Object.keys(canonical);
 const names = ['smartctl', 'smart_ata', 'dmidecode', 'firmware_catalog', 'enabled', 'share_metrics',
     'interval', 'retention', 'dashboard_feed', 'local_feed', 'interfaces', 'rrd_feed', 'syslog_nvme',
-    'temperature_display_unit', ...thresholdNames];
+    'temperature_display_unit', 'auto_refresh', 'page_refresh_interval', ...thresholdNames];
 const fields = Object.fromEntries(names.map(name => [name, {
     id: 'hardwarehealth.general.' + name, checked: false, disabled: false, value: '', events: {}, attrs: {},
     setAttribute(attribute, value) { this.attrs[attribute] = value; },
@@ -57,10 +57,11 @@ const document = {
         return Object.values(packageCells);
     }
 };
-const valueFields = ['firmware_catalog', 'temperature_display_unit', ...thresholdNames];
+const valueFields = ['firmware_catalog', 'temperature_display_unit', 'page_refresh_interval', ...thresholdNames];
 const context = {$, document, window: {}, setFormData(id, data) {
     assert.strictEqual(id, 'frm_HwSettings');
-    for (const [key, value] of Object.entries({...canonical, temperature_display_unit: 'celsius', ...data})) {
+    for (const [key, value] of Object.entries({...canonical, temperature_display_unit: 'celsius',
+        auto_refresh: true, page_refresh_interval: '30', ...data})) {
         if (fields[key]) fields[key][valueFields.includes(key) ? 'value' : 'checked'] = value;
     }
 }};
@@ -117,6 +118,15 @@ assert(fields.dashboard_feed.disabled && !fields.dashboard_feed.checked);
 assert(fields.rrd_feed.disabled && !fields.rrd_feed.checked);
 assert(fields.syslog_nvme.disabled && fields.syslog_nvme.checked);
 assert(fields.interval.disabled && fields.retention.disabled);
+assert(!fields.page_refresh_interval.disabled, 'page refresh does not depend on hardware sampling');
+fields.page_refresh_interval.value = '120';
+fields.auto_refresh.checked = false;
+fields.auto_refresh.events.change();
+assert(fields.page_refresh_interval.disabled, 'turning page refresh off disables its interval control');
+fields.auto_refresh.checked = true;
+fields.auto_refresh.events.change();
+assert(!fields.page_refresh_interval.disabled);
+assert.strictEqual(fields.page_refresh_interval.value, '120', 'toggling refresh preserves its interval preference');
 assert(ui['#hw-dependencies-status'].text.includes('local package database'));
 assert.strictEqual(ui['#hw-sampling-prerequisite'].classes.hidden, false);
 assert.strictEqual(ui['#hw-sharing-prerequisite'].classes.hidden, false);

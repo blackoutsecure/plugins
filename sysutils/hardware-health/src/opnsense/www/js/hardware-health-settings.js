@@ -96,6 +96,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     }
 
     function update() {
+        field('page_refresh_interval').disabled = !loaded || !field('auto_refresh').checked;
         if (!loaded || !dependencies) return;
         for (const [name, pkg] of Object.entries(featureCommands)) {
             const control = field(name);
@@ -163,7 +164,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     }
 
     $('#hw-save').prop('disabled', true);
-    for (const name of [...Object.keys(featureCommands), 'firmware_catalog', ...feeds, ...samplerOptions]) {
+    for (const name of [...Object.keys(featureCommands), 'firmware_catalog', 'page_refresh_interval', ...feeds, ...samplerOptions]) {
         field(name).disabled = true;
     }
     $.getJSON('/api/hardwarehealth/settings/get').done(data => {
@@ -181,6 +182,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     checkDependencies();
     $('#hw-dependencies-retry').on('click', checkDependencies);
     $(field('enabled')).on('change', update);
+    $(field('auto_refresh')).on('change', update);
     $(field('share_metrics')).on('change', update);
     $(units).on('change', () => {
         if (!loaded || units.value === displayedUnit) return;

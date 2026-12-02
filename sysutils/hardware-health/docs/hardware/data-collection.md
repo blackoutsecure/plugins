@@ -25,11 +25,18 @@ settings, it may be unavailable until the next sample; use **Reload saved
 readings** to retry. An unavailable sample is not evidence that identity fields
 are absent or that collection succeeded.
 
-The open Hardware Health page reloads the saved snapshot every 30 seconds
-while visible and when returning to the tab. It does not start a hardware
-collection or save form edits. Background refresh keeps an inspected history
-timestamp selected; an inspection following the latest sample continues to
-follow new samples. Hidden pages pause polling.
+Under **Settings > Display**, **Auto-refresh page** controls whether the open
+Hardware Health page reloads its saved snapshot while visible and when
+returning to the browser tab. **Page refresh interval (seconds)** accepts
+15 to 3600 seconds and defaults to 30. Saving applies the preference to the
+current page; it persists across visits. Turning it off disables both timed
+and return-to-tab refresh; reloading the page or choosing **Reload saved
+readings** still works.
+
+Page refresh is independent of the sampler interval. It does not start a
+hardware collection or save form edits. Background refresh keeps an inspected
+history timestamp selected; an inspection following the latest sample
+continues to follow new samples. Hidden pages pause polling.
 
 Dashboard, CLI, and RRD feeds share only allowlisted NVMe metrics and `ix`/`igc`
 counters. Identity, temperatures outside the shared NVMe values, log text, and
