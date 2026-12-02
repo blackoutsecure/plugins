@@ -13,6 +13,13 @@ cargo build --workspace --locked --release
 make PLUGIN_DEVEL= package
 ```
 
+The generic FreeBSD 15 repository does not supply `x86info`; OPNsense's
+repository does. The package workflow installs its `libpci` dependency and a
+checksum-pinned official OPNsense 26.7 `x86info` archive. The pin was verified
+against an archive fetched through the appliance's fingerprint-verified
+OPNsense repository. A checksum mismatch fails the build instead of silently
+substituting or omitting the reader.
+
 Inspect the package manifest, maintainer, dependencies, ABI, owned files, hook
 contents, binary linkage, and hashes. Run the [release gates](testing.md) before
 installing.

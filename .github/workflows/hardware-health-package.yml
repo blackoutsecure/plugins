@@ -34,8 +34,15 @@ jobs:
           mem: "8192"
           cpu: "4"
           prepare: |
+            set -eu
             env ASSUME_ALWAYS_YES=yes pkg update
-            pkg install -y rust pkgconf sqlite3 smartmontools dmidecode curl x86info git python3 py312-sqlite3
+            pkg install -y rust pkgconf sqlite3 smartmontools dmidecode curl libpci git python3 py312-sqlite3
+            # x86info is provided by OPNsense, not the generic FreeBSD 15 repository.
+            fetch -q -o /tmp/hardware-health-x86info.pkg \
+              https://pkg.opnsense.org/FreeBSD:15:amd64/26.7/latest/All/x86info-1.31.s03_1.pkg
+            test "$(sha256 -q /tmp/hardware-health-x86info.pkg)" = \
+              3e6c9df57f01568393429a971d235bcac0b5207a3813a5b624b5f303955f91ef
+            pkg add /tmp/hardware-health-x86info.pkg
           run: |
             set -eu
             workspace="$PWD"
