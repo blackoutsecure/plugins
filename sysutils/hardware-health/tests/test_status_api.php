@@ -98,7 +98,7 @@ namespace {
 
     Config::$config = simplexml_load_string(
         '<opnsense><interfaces><wan><if>ix0</if></wan><lan><if>ix1</if></lan>'
-        . '<opt1><if>igc3</if></opt1><lo0><if>lo0</if></lo0></interfaces></opnsense>'
+        . '<opt1><if>igc3</if><descr>HOTSPOT</descr></opt1><lo0><if>lo0</if></lo0></interfaces></opnsense>'
     );
     Gateways::$items = [
         'WAN_GW' => ['if' => 'ix0'],
@@ -138,13 +138,27 @@ namespace {
         && $byInterface['ix0']['current_default_route'] === true
         && $byInterface['ix0']['role'] === 'active_route'
         && $byInterface['ix1']['assignment'] === 'lan'
+        && $byInterface['ix1']['description'] === null
         && $byInterface['igc3']['assignment'] === 'opt1'
+        && $byInterface['igc3']['description'] === 'HOTSPOT'
         && $byInterface['igc3']['role'] === 'backup_gateway'
         && $byInterface['igc3']['gateways'][0]['tier'] === 2
         && !isset($byInterface['lo0'])
         && $routing['links']['gateway_status'] === '/ui/routing/configuration'
         && !str_contains(json_encode($routing), '"address"'),
         'Routing context identifies active and standby interfaces without publishing gateway addresses.');
+    Config::$config->interfaces->opt1->descr = "invalid\nlabel";
+    check(array_column($controller->snapshotAction()['routing']['interfaces'], null, 'interface')['igc3']['description'] === null,
+        'Control characters in descriptions are rejected without changing assignment keys.');
+    Config::$config->interfaces->opt1->descr = str_repeat('x', 65);
+    check(array_column($controller->snapshotAction()['routing']['interfaces'], null, 'interface')['igc3']['description'] === null,
+        'Interface descriptions stay bounded.');
+    Config::$config->interfaces->opt1->descr = '   ';
+    check(array_column($controller->snapshotAction()['routing']['interfaces'], null, 'interface')['igc3']['description'] === null,
+        'Blank descriptions allow assignment-label fallback.');
+    Config::$config->interfaces->opt1->descr = ' HOTSPOT ';
+    check(array_column($controller->snapshotAction()['routing']['interfaces'], null, 'interface')['igc3']['description'] === 'HOTSPOT',
+        'Configured descriptions are trimmed without changing case.');
     Backend::$response = '{"meta":"unexpected","summary":{}}';
     check($controller->snapshotAction()['sources']['collector'] === 'collector_failed',
         'A malformed collector snapshot returns a structured failure.');

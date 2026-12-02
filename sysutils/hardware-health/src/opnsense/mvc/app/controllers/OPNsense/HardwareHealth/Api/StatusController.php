@@ -66,6 +66,7 @@ class StatusController extends ApiControllerBase
         }
 
         $assignments = [];
+        $descriptions = [];
         $config = Config::getInstance()->object();
         if (isset($config->interfaces)) {
             foreach ($config->interfaces->children() as $assignment => $item) {
@@ -73,6 +74,7 @@ class StatusController extends ApiControllerBase
                 $assignment = $this->routingName($assignment);
                 if ($interface && $assignment) {
                     $assignments[$interface] = $assignment;
+                    $descriptions[$interface] = $this->routingName(trim((string)($item->descr ?? '')));
                 }
             }
         }
@@ -141,6 +143,7 @@ class StatusController extends ApiControllerBase
             $interfaces[] = [
                 'interface' => $interface,
                 'assignment' => $assignments[$interface] ?? null,
+                'description' => $descriptions[$interface] ?? null,
                 'current_default_route' => $current,
                 'role' => $role,
                 'gateways' => $gateway_context,

@@ -189,7 +189,7 @@ function initHwInventory(hardwareStates, capabilityStates, hardwareStatus) {
             const port = $('<span class="hw-inventory-port"></span>').attr('data-carrier', carrier || 'unknown');
             $('<svg class="hw-inventory-icon" aria-hidden="true"><use href="#hw-symbol-port"/></svg>').appendTo(port);
             const id = $('<span></span>').text(name).appendTo(port);
-            if (assigned) detail(route.assignment.toUpperCase()).appendTo(id);
+            if (assigned) detail(route.description || route.assignment.toUpperCase()).appendTo(id);
             const monitored = assigned || current || tiered || selected.has(name);
             const carrierState = carrier === 'active' ? 'ok' : carrier === 'no carrier' ?
                 (monitored ? 'warning' : 'neutral') : 'unknown';

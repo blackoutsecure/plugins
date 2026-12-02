@@ -712,10 +712,16 @@ pub fn capabilities(out: &Snapshot, sampled_at: Option<Timestamp>, now: Timestam
         .and_then(Value::as_str)
         .and_then(|value| value.parse::<Timestamp>().ok());
     Value::Array(CONTRACTS.iter().map(|&(id, provider, source, cadence)| {
+        let source = if id == "thermal"
+            && out.sources.get(source) != Some(&Availability::Present)
+            && out.sources.get("acpi") == Some(&Availability::Present)
+        {
+            "acpi"
+        } else {
+            source
+        };
         let mut state = out.sources.get(source).copied();
-        if (id == "thermal" && out.sources.get("acpi") == Some(&Availability::Present))
-            || (id == "routing"
-                && out.sources.get("routing_ipv6") == Some(&Availability::Present))
+        if id == "routing" && out.sources.get("routing_ipv6") == Some(&Availability::Present)
         {
             state = Some(Availability::Present);
         } else if id == "network" {

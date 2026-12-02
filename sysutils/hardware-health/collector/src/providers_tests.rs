@@ -2,6 +2,50 @@ use super::*;
 use anyhow::{Context, Result};
 
 #[test]
+fn thermal_capability_uses_the_available_sources_diagnostic() -> Result<()> {
+    let now: Timestamp = "2026-12-02T15:00:00Z".parse()?;
+    let mut snapshot = Snapshot::new(now, None);
+    snapshot.issue(
+        "platform_thermal",
+        Availability::NotExposed,
+        "Temperature is not exposed on this platform",
+    );
+    snapshot
+        .sources
+        .insert("acpi".into(), Availability::Present);
+    let rows = capabilities(&snapshot, Some(now), now);
+    let thermal = rows
+        .as_array()
+        .context("missing capability array")?
+        .iter()
+        .find(|row| row["id"] == "thermal")
+        .context("missing thermal capability")?;
+    assert_eq!(thermal["capability"], "supported");
+    assert!(thermal["reason"].is_null());
+    assert_eq!(
+        snapshot.sources["platform_thermal"],
+        Availability::NotExposed
+    );
+
+    snapshot
+        .sources
+        .insert("acpi".into(), Availability::NotExposed);
+    let rows = capabilities(&snapshot, Some(now), now);
+    let thermal = rows
+        .as_array()
+        .context("missing capability array")?
+        .iter()
+        .find(|row| row["id"] == "thermal")
+        .context("missing thermal capability")?;
+    assert_eq!(thermal["capability"], "unsupported");
+    assert_eq!(
+        thermal["reason"],
+        "Temperature is not exposed on this platform"
+    );
+    Ok(())
+}
+
+#[test]
 fn pci_inventory_is_bounded_to_supported_network_controllers() -> Result<()> {
     let devices = pci_network(concat!(
         "igc0@pci0:2:0:0: class=0x020000 card=0x8086125c chip=0x125c8086 rev=0x04 hdr=0x00\n",

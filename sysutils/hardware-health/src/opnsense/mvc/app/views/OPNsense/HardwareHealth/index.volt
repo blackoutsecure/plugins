@@ -949,6 +949,7 @@ $(function () {
     'use strict';
     let snapshot = null, snapshotFailed = false, seconds = 3600, windowEnd, range, dependencies = null;
     let inventoryRows = [], eventRows = [], sourceRows = [], inventorySearching = false, snapshotRequest = 0;
+    let snapshotPending = false;
     const tableSorts = new Map(), inventoryDisclosures = new Map();
     const timeline = initHwTimeline();
     const findingsList = document.getElementById('hw-all-findings');
@@ -1789,7 +1790,7 @@ $(function () {
         $('<h3></h3>').text('Events').appendTo(target);
         evidenceTable(target, 'Events', matchingRows(eventRows, filterQuery('#hw-events-filter')), renderEventTable);
     }
-    function renderRange() {
+    function renderRange(preserveSelection = false) {
         if (!snapshot) return;
         selectRange();
         const sampling = snapshot.meta?.sampling;
@@ -1810,7 +1811,7 @@ $(function () {
             'No samples in selected range.');
         $('#hw-history-status').text(coverage.join(' · '));
         timeline.render(range, temperatureDisplay(snapshot.meta?.temperature_display_unit),
-            sampling?.interval_seconds, snapshot.routing);
+            sampling?.interval_seconds, snapshot.routing, preserveSelection);
         eventRows = range.events.map(event => evidenceRow('Events',
             text(event.timestamp) + ' / ' + event.source + ' / ' + text(event.kind) + ' / ' + event.severity,
             event.message, {timestamp: text(event.timestamp), source: text(event.source),
@@ -1962,7 +1963,7 @@ $(function () {
             }
         });
     }
-    function render(data) {
+    function render(data, preserveSelection = false) {
         const previousEnvironment = snapshotEnvironment();
         snapshot = data;
         snapshotFailed = false;
@@ -1978,18 +1979,23 @@ $(function () {
         renderDeviceProfile(data.device_profile, temperature);
         renderSources();
         inventoryRows = buildInventoryRows();
-        renderRange();
+        renderRange(preserveSelection);
         renderInventoryTables();
         renderFirmwareViews();
         if (microcodeRequest > 0 && previousEnvironment !== snapshotEnvironment()) loadMicrocode();
     }
-    function refresh() {
+    function refresh(preserveSelection = false) {
         const request = ++snapshotRequest;
+        snapshotPending = true;
         $('#hw-error').addClass('hidden');
         $.getJSON('/api/hardwarehealth/status/snapshot').done(data => {
-            if (request === snapshotRequest) render(data);
+            if (request === snapshotRequest) {
+                snapshotPending = false;
+                render(data, preserveSelection);
+            }
         }).fail(() => {
             if (request === snapshotRequest) {
+                snapshotPending = false;
                 snapshotFailed = true;
                 showError('Unable to retrieve a hardware snapshot.');
                 renderReaderGuidance();
@@ -2082,5 +2088,10 @@ $(function () {
         if (microcodeRequest > 0) loadMicrocode();
     }, temperatureDisplay);
     refresh();
+    const refreshVisible = () => {
+        if (!document.hidden && !snapshotPending) refresh(true);
+    };
+    setInterval(refreshVisible, 30000);
+    document.addEventListener('visibilitychange', refreshVisible);
 });
 </script>

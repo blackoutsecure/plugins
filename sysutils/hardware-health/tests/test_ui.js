@@ -165,6 +165,7 @@ let filter = '', hardwareFilter = '', eventsFilter = '';
 let reportDependencies, saveSettings, microcodeRequestFails = false, deferMicrocode = false;
 let deferSnapshot = false, deferFirmwareIdentity = false;
 const delayedMicrocode = [], delayedSnapshots = [], delayedFirmwareIdentity = [];
+const intervals = [], documentEvents = {};
 const roots = {};
 const ajaxRequests = [];
 let firmwareResult = {status: 'not_checked', identity: {system_product: 'DEC740', bios_date: '01/02/2025'}, errors: [],
@@ -311,7 +312,7 @@ $.getJSON = url => {
     return {done(callback) {
     if (url === '/api/hardwarehealth/status/snapshot' && deferSnapshot) {
         delayedSnapshots.push(callback);
-        return {fail() {}};
+        return {fail(failCallback) { callback.fail = failCallback; }};
     }
     if (url === '/api/hardwarehealth/firmware/identity' && deferFirmwareIdentity) {
         delayedFirmwareIdentity.push(callback);
@@ -359,7 +360,10 @@ let themeLoaded;
 const uiFindings = findingsList(20, 20, false);
 const window = {devicePixelRatio: 2};
 const document = {
-    addEventListener(event, callback, capture) { if (event === 'load' && capture) themeLoaded = callback; },
+    addEventListener(event, callback, capture) {
+        if (event === 'load' && capture) themeLoaded = callback;
+        else documentEvents[event] = callback;
+    },
     createElement(tag) {
         if (tag === 'canvas') {
             plotBuilds++;
@@ -384,7 +388,8 @@ const context = {$, document, window, navigator: {clipboard: {writeText(value) {
 }}}, Blob, Date, Number, Math, Object, Array, String,
     getComputedStyle(node) { return {color: seriesColors[node?.attributes?.['data-tone']] || themeColor, fontFamily: 'sans-serif'}; },
     URL: {createObjectURL(blob) { blobs.push(blob); return 'blob:test'; }, revokeObjectURL() {}},
-    setTimeout() {}, initHwSettings(save, callback) { saveSettings = save; reportDependencies = callback; },
+    setTimeout() {}, setInterval(callback, delay) { intervals.push({callback, delay}); },
+    initHwSettings(save, callback) { saveSettings = save; reportDependencies = callback; },
     saveFormToEndpoint(url, form, callback) { callback(); }, ajaxCall(url, data, callback) { callback({status: 'ok'}); }};
 function runUi() {
     vm.runInNewContext([timelineScript, overviewScript, inventoryScript, firmwareEvidenceScript, withClientModules(script)]
@@ -406,6 +411,24 @@ const quickNote = (group, title) => quickRow(group, title).children.find(part =>
 const quickFlag = (group, title) => quickRow(group, title).children[0].children[0].children[0]
     ?.children[0].attributes['aria-label'];
 runUi();
+assert.strictEqual(intervals.length, 1);
+assert.strictEqual(intervals[0].delay, 30000);
+const pollSnapshot = intervals[0].callback;
+const initialRequests = getRequests.length;
+document.hidden = true;
+pollSnapshot();
+assert.strictEqual(getRequests.length, initialRequests, 'hidden pages do not poll');
+document.hidden = false;
+deferSnapshot = true;
+documentEvents.visibilitychange();
+const pendingRequestCount = getRequests.length;
+pollSnapshot();
+assert.strictEqual(getRequests.length, pendingRequestCount, 'background requests do not overlap');
+deferSnapshot = false;
+delayedSnapshots.pop().fail();
+const afterPollFailure = getRequests.length;
+pollSnapshot();
+assert.strictEqual(getRequests.length, afterPollFailure + 1, 'polling recovers after a failed request');
 uiFindings.visible = true;
 uiFindings.scrollHeight = 400;
 uiFindings.clientHeight = 180;
@@ -797,6 +820,16 @@ assert.strictEqual(legendValue('thermal', 'dev.pchtherm.0.temperature'), '52.0 �
 assert.strictEqual(legendValue('nvme', 'nvme0 sensor 1'), '39.0 °C');
 assert.strictEqual(legendValue('routing', 'WAN / ix0'), 'Current default route');
 assert.strictEqual(legendValue('routing', 'OPT1 / igc3'), 'Not default route');
+sample.routing.interfaces[1].description = 'Guest uplink';
+sample.routing.interfaces[0].description = 'Primary uplink';
+pollSnapshot();
+assert.strictEqual(legendValue('routing', 'Guest uplink / igc3'), 'Not default route');
+assert(appended.some(item => item.target === '#hw-chart-interface' &&
+    item.label === 'Primary uplink / ix0 — current default route'),
+    'history preserves the configured interface description and its case');
+delete sample.routing.interfaces[1].description;
+delete sample.routing.interfaces[0].description;
+pollSnapshot();
 assert(appended.some(item => item.target === '#hw-chart-interface' &&
     item.label === 'WAN / ix0 — current default route'),
     'fault-history interface labels include active-route context');
@@ -839,6 +872,19 @@ cursor('2');
 assert(texts['#hw-tooltip'].includes('No nearby saved sample') && texts['#hw-tooltip'].includes('Thermal'));
 assert.strictEqual(legendValue('cpu', 'Core 0'), '—', 'an event in a history gap does not show a distant temperature');
 assert.strictEqual(plotBuilds, buildsAfterRefresh, 'hover must not rebuild any base plots');
+pollSnapshot();
+assert.strictEqual(attrs['#hw-cursor:aria-valuetext'], new Date(sample.events[1].timestamp).toLocaleString(),
+    'automatic refresh retains the inspected historical event timestamp');
+cursor('3');
+const priorGeneratedAt = sample.meta.generated_at;
+sample.meta.generated_at = '2026-01-02T00:01:00Z';
+sample.timeline.push(reading(sample.meta.generated_at, 9, 14));
+pollSnapshot();
+assert.strictEqual(attrs['#hw-cursor:aria-valuetext'], new Date(sample.meta.generated_at).toLocaleString(),
+    'automatic refresh follows new samples when the latest sample was selected');
+sample.timeline.pop();
+sample.meta.generated_at = priorGeneratedAt;
+saveSettings();
 handlers['#hw-chart-interface:change'].call({value: 'ix1'});
 cursor('0');
 assert.strictEqual(legendValue('nic', 'CRC errors'), '0', 'zero in the selected interface is distinct from missing');
@@ -1008,6 +1054,13 @@ assert.strictEqual(quickFlag('storage', 'Hottest NVMe drive'), 'Critical');
 assert.strictEqual(quickValue('network', 'CRC errors on WAN (ix0)'), '2');
 assert.strictEqual(quickValue('network', 'Current default route'), 'WAN (ix0)');
 assert.strictEqual(quickValue('network', 'Configured backup link'), 'OPT1 (igc3)');
+sample.routing.interfaces[1].description = 'HOTSPOT';
+pollSnapshot();
+assert.strictEqual(quickValue('network', 'Configured backup link'), 'HOTSPOT (igc3)');
+assert(sectionText('#hw-routing-context').includes('HOTSPOT'),
+    'inventory uses the same configured interface description as Overview');
+delete sample.routing.interfaces[1].description;
+pollSnapshot();
 assert(sectionText('#hw-routing-context').includes('Current default route'));
 assert(sectionText('#hw-routing-context').includes('HOTSPOT_DHCP · tier 2 · WAN_FAILOVER'));
 assert(sectionText('#hw-routing-context').includes('Not reported'), 'a route without a NIC read has unknown carrier');

@@ -14,6 +14,8 @@ function initHwTimeline() {
     const clock = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
     const date = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
     const ports = new Set();
+    const interfaceLabel = row => row?.description ||
+        (typeof row?.assignment === 'string' ? row.assignment.toUpperCase() : '');
     let range, interval, temperature, gaps, positions, eventsAt, plots, routing = [], port = '';
     let pinned = -1, shown = -1, sampleIndex = -1;
 
@@ -42,8 +44,8 @@ function initHwTimeline() {
                 const active = sample.resources?.default_route_interfaces;
                 if (!Array.isArray(active)) return;
                 routing.forEach(row => {
-                    const assignment = typeof row.assignment === 'string' ? row.assignment.toUpperCase() + ' / ' : '';
-                    add(assignment + row.interface, active.includes(row.interface) ? 1 : 0);
+                    const label = interfaceLabel(row);
+                    add((label ? label + ' / ' : '') + row.interface, active.includes(row.interface) ? 1 : 0);
                 });
             } else if (kind === 'cpu') {
                 (sample.cpu?.cores || []).forEach(core => {
@@ -109,10 +111,10 @@ function initHwTimeline() {
         if (!options.length) $('<option></option>').text('No recorded interfaces').appendTo(select);
         options.forEach(name => {
             const context = routing.find(row => row.interface === name);
-            const assignment = typeof context?.assignment === 'string' ? context.assignment.toUpperCase() + ' / ' : '';
+            const label = interfaceLabel(context);
             const role = context?.current_default_route ? ' — current default route' :
                 context?.role === 'backup_gateway' ? ' — configured backup' : '';
-            $('<option></option>').val(name).text(assignment + name + role).appendTo(select);
+            $('<option></option>').val(name).text((label ? label + ' / ' : '') + name + role).appendTo(select);
         });
         select.val(port);
     }
@@ -289,7 +291,9 @@ function initHwTimeline() {
 
     return {
         selectPort,
-        render(data, display, intervalSeconds = 60, context = {}) {
+        render(data, display, intervalSeconds = 60, context = {}, preserveSelection = false) {
+            const selectedTime = preserveSelection && pinned >= 0 && positions[pinned] !== range.times.at(-1) ?
+                positions[pinned] : null;
             range = data;
             temperature = display;
             routing = (context.interfaces || []).filter(row => typeof row?.interface === 'string');
@@ -305,7 +309,7 @@ function initHwTimeline() {
             setPorts();
             plots = Object.fromEntries(kinds.map(kind => [kind, makePlot(kind)]));
             $('#hw-cursor').attr('max', Math.max(1, positions.length - 1)).prop('disabled', positions.length < 2);
-            pin(nearest(positions, range.times.at(-1) ?? positions.at(-1)));
+            pin(nearest(positions, selectedTime ?? range.times.at(-1) ?? positions.at(-1)));
         }
     };
 }

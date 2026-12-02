@@ -15,7 +15,7 @@ are retained for compatibility but no longer prevent a requested check.
 | Fan tachometers | Locally exposed `fan`/RPM sysctl name, unsigned RPM value and active/0-RPM interpretation. PWM/control/state fields and all non-fan sysctl output are discarded. No speed changes. |
 | Storage | Validated device names, transport, bounded model/size, ATA SMART status/counters, NVMe warning and health counters, temperatures, and ZFS state. No WWN, serial, PCI path, or raw SMART output. |
 | Network/SFP | Validated interface names, status/media, bounded counters/deltas, SFP vendor/part/date/capability, and driver-reported DOM readings where available (temperature, voltage, optical power, and bias current). Serial is `[redacted]`; no MAC or IP addresses. |
-| Routing context | Current default-route interface names, OPNsense interface assignment keys, gateway names and failover tiers. Gateway addresses, monitor destinations, loss/latency, and failover decisions are not copied; native Gateway Status and its logs remain authoritative. |
+| Routing context | Current default-route interface names, OPNsense interface assignment keys and descriptions, gateway names and failover tiers. Display labels prefer the configured description and fall back to the assignment key. Gateway addresses, monitor destinations, loss/latency, and failover decisions are not copied; native Gateway Status and its logs remain authoritative. |
 | PCI network identity | Supported interface name, PCI location, vendor/device IDs, and sanitized controller descriptions from `pciconf -lv`. No raw device dump or serial. |
 | Events | Timestamp, source, kind, severity, and allowlisted normalized keywords. Raw log lines never enter history or exports. |
 | Diagnostics | Sample age, duration, provider state, bounded reason, inventory fingerprint, threshold provenance, and environment. |
@@ -24,6 +24,12 @@ Firmware identity uses the saved hardware sample. After changing collection
 settings, it may be unavailable until the next sample; use **Reload saved
 readings** to retry. An unavailable sample is not evidence that identity fields
 are absent or that collection succeeded.
+
+The open Hardware Health page reloads the saved snapshot every 30 seconds
+while visible and when returning to the tab. It does not start a hardware
+collection or save form edits. Background refresh keeps an inspected history
+timestamp selected; an inspection following the latest sample continues to
+follow new samples. Hidden pages pause polling.
 
 Dashboard, CLI, and RRD feeds share only allowlisted NVMe metrics and `ix`/`igc`
 counters. Identity, temperatures outside the shared NVMe values, log text, and

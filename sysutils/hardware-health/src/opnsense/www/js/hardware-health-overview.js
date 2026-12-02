@@ -36,8 +36,9 @@ function renderHwOverview(data, end, temperature, unavailable, hardwareStatus) {
     const backups = new Set(routes.filter(row => row.role === 'backup_gateway' && !activeRoutes.has(row.interface))
         .map(row => row.interface));
     const routeLabel = name => {
-        const assignment = routeByInterface.get(name)?.assignment;
-        return assignment ? assignment.toUpperCase() + ' (' + name + ')' : name;
+        const route = routeByInterface.get(name);
+        const label = route?.description || route?.assignment?.toUpperCase();
+        return label ? label + ' (' + name + ')' : name;
     };
     const sources = data.sources || {};
     const nics = new Map((data.nic || []).map(nic => [nic.name, nic]));
