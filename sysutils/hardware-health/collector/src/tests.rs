@@ -549,14 +549,7 @@ fn inventory_and_microcode_share_native_reads() -> Result<()> {
 #[test]
 fn invalid_config_and_non_read_operations_are_rejected() -> Result<()> {
     let s = Settings::parse("")?;
-    assert!(
-        s.enabled
-            && s.fan_rpm
-            && s.share_metrics
-            && s.dashboard_feed
-            && !s.local_feed
-            && !s.firmware_online
-    );
+    assert!(s.enabled && s.fan_rpm && s.share_metrics && s.dashboard_feed && !s.local_feed);
     let fans = crate::collect::parse_fans(
         "dev.ncthwm.0.CPUFAN: 1200 RPM\n\
          dev.ncthwm.0.SYSFAN: 0\n\
@@ -1136,6 +1129,15 @@ fn snapshot_cache_is_atomic_scoped_and_explicit_when_stale() -> Result<()> {
     let latest = report(&s, &history, now, false);
     assert!(latest.timeline.is_empty() && !latest.drives.is_empty());
     assert_eq!(latest.sources["sampler"], Availability::Present);
+    let firmware = crate::firmware::cached(&s, &native, report(&s, &history, now, false), now);
+    assert_eq!(firmware.inventory_status, Some(Availability::Present));
+    assert_eq!(firmware.status, crate::firmware::Status::NotChecked);
+    let changed = Settings::parse(&format!("{REPORT}interfaces=ix0\n"))?;
+    let pending = report(&changed, &history, now, false);
+    let firmware = crate::firmware::cached(&changed, &native, pending, now);
+    assert_eq!(firmware.inventory_status, Some(Availability::Unavailable));
+    assert_eq!(firmware.status, crate::firmware::Status::Failed);
+    assert!(firmware.message.contains("Waiting for a hardware sample"));
     assert_eq!(
         latest.meta["sampling"]["interfaces"],
         json!(["ix0", "igc3"])

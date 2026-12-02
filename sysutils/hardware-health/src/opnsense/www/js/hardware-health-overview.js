@@ -116,7 +116,7 @@ function renderHwOverview(data, end, temperature, unavailable, hardwareStatus) {
             const value = measure(sample);
             return finite(value) ? temperature.fromCelsius(value) : null;
         }, (min, max) => [min - 2, Math.max(max + 2, min + 8)],
-        (min, max) => title + ', ' + min.toFixed(1) + ' to ' + max.toFixed(1) + ' ' + temperature.symbol);
+        (min, max) => title + ', ' + temperature.formatValue(min) + ' to ' + temperature.formatValue(max));
     }
 
     function metric(target, title, value, caption, state) {
@@ -163,7 +163,8 @@ function renderHwOverview(data, end, temperature, unavailable, hardwareStatus) {
         'Uptime: ' + (minutes >= 1440 ? Math.floor(minutes / 1440) + 'd ' : '') +
             Math.floor(minutes / 60) % 24 + 'h ' + minutes % 60 + 'm' : '');
 
-    const flags = [...(s.findings || [])];
+    const flags = (s.findings || []).map(finding =>
+        /^(?:CPU|NVMe) temperature /.test(finding) ? temperature.description(finding) : finding);
     linkLosses.filter(name => !selected.has(name)).forEach(name => flags.push(routeLabel(name) + ': no carrier.'));
     const primarySources = ['collector', 'settings', 'sysctl', 'ifconfig', 'nvme', 'sampler', 'history',
         'nic'];

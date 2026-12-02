@@ -16,8 +16,8 @@ Preserve these boundaries:
   package installation, disk tests, or automatic remediation.
 - Missing, disabled, unsupported, permission-denied, and failed sources remain
   distinct. None may be rendered as success-shaped data.
-- Optional network access is fixed-destination, POST-only, opt-in, and free of
-  hardware identifiers.
+- Catalog network access is fixed-destination, on-demand, POST-only, and free
+  of hardware identifiers.
 - Do not add a dependency without checking its license, need, transitive cost,
   OPNsense/FreeBSD availability, and runtime boundary.
 

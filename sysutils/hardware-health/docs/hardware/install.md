@@ -4,9 +4,10 @@ This candidate is not distributed through the official OPNsense plugin
 catalog. Build from `sysutils/hardware-health` in this plugins checkout on an
 independent FreeBSD/OPNsense host matching the target ABI. The build host needs
 the pinned Rust toolchain from
-`rust-toolchain.toml`, `pkgconf`, and the target `sqlite3` package. `curl` is
-optional and only needed when exercising the separately authorized catalog
-provider. Run from this plugin directory:
+`rust-toolchain.toml`, `pkgconf`, and the target `sqlite3`, `smartmontools`,
+and `dmidecode` packages so their versions can be recorded in the manifest.
+`curl` is optional and only needed when exercising the separately authorized
+catalog provider. Run from this plugin directory:
 
 ```sh
 cargo build --workspace --locked --release
@@ -26,6 +27,13 @@ pkg add /path/to/os-hardware-health-0.3.0.pkg
 Back up OPNsense configuration and stop the sampler before copying or restoring
 its private SQLite database. The package installs one cron entry and does not
 restart configd, the web GUI, or network services.
+
+Repository installs resolve `sqlite3`, `smartmontools`, and `dmidecode` as
+dependencies. For a local `pkg add`, install these dependencies first or put
+their matching package archives alongside the candidate; `pkg add` searches
+that directory for missing dependencies. SMART and extended DMI collection
+remain separately controlled by Settings. This does not install or load
+hardware-specific kernel drivers.
 
 A clean normal-root install generates
 `/usr/local/etc/hardware-health.conf` when it is absent. If generation fails,

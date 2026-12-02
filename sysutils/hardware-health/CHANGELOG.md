@@ -10,7 +10,7 @@
   and native boot-method reporting without treating guest or jail identity as
   physical-host truth.
 - Kept firmware and OPNsense update operations behind their native owners.
-  Catalog access and optional readers remain independently opt-in.
+  Official catalog checks run on request without a separate enable switch.
 - Added common VM guest interface families for status-only observation while
   retaining precise `ix`/`igc` driver-fault boundaries.
 - Removed direct regex and no-longer-collected performance fields from the Rust

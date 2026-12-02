@@ -21,7 +21,7 @@ python3 -m venv .venv
 The fixture suite covers runtime classification, partial provider failures,
 redaction, native thermal/NVMe/GEOM/SMART/ZFS formats, bounded counters and
 events, cache locking and permissions, schema contracts, settings, routes,
-scoped ACLs, RRD normalization, and firmware opt-in policy.
+scoped ACLs, RRD normalization, and on-demand firmware checks.
 
 Generate release evidence separately:
 

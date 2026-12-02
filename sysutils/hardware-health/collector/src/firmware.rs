@@ -64,7 +64,6 @@ impl FirmwareCatalog {
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     NotChecked,
-    Disabled,
     IdentityRequired,
     ManualReview,
     Unsupported,
@@ -97,11 +96,12 @@ pub struct Check {
     pub checked_at: Option<Timestamp>,
     pub identity: FirmwareIdentity,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub inventory_status: Option<Availability>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     observation: Option<FirmwareObservation>,
     pub vendor: Option<Vendor>,
     pub latest: Option<Release>,
     pub message: String,
-    pub online_enabled: bool,
     pub recommended_catalog: Option<&'static str>,
     pub selected_catalog: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -330,6 +330,7 @@ pub fn cached(
     snapshot: Snapshot,
     now: Timestamp,
 ) -> Check {
+    let inventory_status = snapshot.sources.get("sampler").copied();
     let environment =
         serde_json::from_value(snapshot.meta["environment"].clone()).unwrap_or_default();
     let errors = snapshot
@@ -357,6 +358,16 @@ pub fn cached(
         false,
         now,
     );
+    result.inventory_status = inventory_status;
+    if let Some(status) = inventory_status.filter(|status| *status != Availability::Present) {
+        result.status = Status::Failed;
+        result.message = match status {
+            Availability::Disabled => "Hardware sampling is disabled. Enable sampling to read saved firmware identity.",
+            Availability::Unavailable | Availability::NotExposed =>
+                "Waiting for a hardware sample using the current settings. Reload saved readings after the next sample.",
+            _ => "The saved hardware sample is unavailable. Check collection diagnostics and reload saved readings.",
+        }.into();
+    }
     match support_vendors() {
         Ok(vendors) => result.support_vendors = Some(vendors),
         Err(message) => result.errors.push(SourceError {
@@ -402,9 +413,9 @@ fn check(
         FirmwareCatalog::Auto => detected,
         source => Some(source),
     };
-    let mut out = Check { status: Status::NotChecked, environment, checked_at: None, identity, observation: None, vendor, latest: None,
+    let mut out = Check { status: Status::NotChecked, environment, checked_at: None, identity, inventory_status: None, observation: None, vendor, latest: None,
         message: "No online check has run. Only official catalog metadata is read; firmware is never downloaded or installed.".into(),
-        online_enabled: settings.firmware_online, recommended_catalog: detected.map(FirmwareCatalog::label),
+        recommended_catalog: detected.map(FirmwareCatalog::label),
         selected_catalog: selected.unwrap_or(FirmwareCatalog::Auto).label(), support_vendors: None,
         errors };
     if !online {
@@ -415,11 +426,6 @@ fn check(
         } else if environment == Environment::Unknown {
             out.message = "Virtualization status is unavailable. Verify whether this is a physical system before using its identity to select host firmware.".into();
         }
-        return out;
-    }
-    if !settings.firmware_online {
-        out.status = Status::Disabled;
-        out.message = "Online BIOS/UEFI checks are disabled in Settings.".into();
         return out;
     }
     out.checked_at = Some(now);
@@ -929,6 +935,35 @@ mod tests {
     }
 
     #[test]
+    fn cached_firmware_reports_missing_sample_without_claiming_detection() -> Result<()> {
+        let settings = Settings::parse("")?;
+        let native = Fixture {
+            requests: Cell::new(0),
+            coreboot: false,
+            fail: false,
+            environment: "none",
+        };
+        let now = now()?;
+        for (availability, message) in [
+            (Availability::Unavailable, "Waiting for a hardware sample"),
+            (Availability::NotExposed, "Waiting for a hardware sample"),
+            (Availability::Disabled, "sampling is disabled"),
+            (Availability::CollectorFailed, "sample is unavailable"),
+        ] {
+            let mut snapshot = Snapshot::new(now, Some(&settings));
+            snapshot.sources.insert("sampler".into(), availability);
+            let result = cached(&settings, &native, snapshot, now);
+            assert_eq!(result.status, Status::Failed);
+            assert_eq!(result.inventory_status, Some(availability));
+            assert!(result.message.contains(message));
+            assert!(result.observation.is_none());
+            assert!(result.recommended_catalog.is_none());
+        }
+        assert_eq!(native.requests.get(), 0);
+        Ok(())
+    }
+
+    #[test]
     fn deciso_catalog_sections_are_isolated_and_require_recognized_markup() -> Result<()> {
         let families = [
             (FirmwareCatalog::Dec4200, "1.0.1"),
@@ -953,7 +988,7 @@ mod tests {
     }
 
     #[test]
-    fn automatic_and_manual_catalog_choices_respect_hardware_and_opt_out() -> Result<()> {
+    fn automatic_and_manual_catalog_choices_respect_hardware() -> Result<()> {
         let native = Fixture {
             requests: Cell::new(0),
             coreboot: false,
@@ -984,15 +1019,6 @@ mod tests {
         );
         assert_eq!(result.selected_catalog, FirmwareCatalog::Dec700.label());
         assert_eq!(result.status, Status::NotChecked);
-        assert_eq!(
-            check_with(
-                "[general]\nfirmware_online=0",
-                identity("DEC2750", "TEST020"),
-                true
-            )?
-            .status,
-            Status::Disabled
-        );
         assert_eq!(
             check_with(
                 "[general]\nfirmware_catalog=dec4200\nfirmware_online=1",
@@ -1051,7 +1077,7 @@ mod tests {
     }
 
     #[test]
-    fn explicit_consent_and_action_are_required_for_any_network_request() -> Result<()> {
+    fn catalog_request_requires_action_not_legacy_setting() -> Result<()> {
         let native = Fixture {
             requests: Cell::new(0),
             coreboot: false,
@@ -1064,30 +1090,26 @@ mod tests {
             run(&enabled, &native, false, now()?).status,
             Status::NotChecked
         );
-        assert_eq!(
-            run(
-                &Settings::parse("[general]\nfirmware_online=0")?,
-                &native,
-                true,
-                now()?
-            )
-            .status,
-            Status::Disabled
-        );
         assert_eq!(native.requests.get(), 0);
-        let check = run(&enabled, &native, true, now()?);
-        assert_eq!(check.status, Status::UpdateAvailable);
-        let json = serde_json::to_string(&check)?;
-        assert!(!json.contains("never-download"));
-        assert!(!json.contains("check_opnsense"));
-        assert_eq!(native.requests.get(), 1);
-        assert!(
-            check
-                .latest
-                .context("missing release")?
-                .notes
-                .contains("Security fix & compatibility")
-        );
+        for config in [
+            "",
+            "[general]\nfirmware_online=0",
+            "[general]\nfirmware_online=1",
+        ] {
+            let check = run(&Settings::parse(config)?, &native, true, now()?);
+            assert_eq!(check.status, Status::UpdateAvailable);
+            let json = serde_json::to_string(&check)?;
+            assert!(!json.contains("never-download"));
+            assert!(!json.contains("check_opnsense"));
+            assert!(
+                check
+                    .latest
+                    .context("missing release")?
+                    .notes
+                    .contains("Security fix & compatibility")
+            );
+        }
+        assert_eq!(native.requests.get(), 3);
         Ok(())
     }
 

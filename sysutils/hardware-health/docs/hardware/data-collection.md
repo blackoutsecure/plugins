@@ -1,8 +1,10 @@
 # Data inventory and privacy
 
-Default collection is local and makes no outbound request. A manual BIOS/UEFI
-catalog request is independently authorized and opt-in. Native syslog forwarding
-is controlled by OPNsense.
+Collection is local and makes no outbound request. A BIOS/UEFI catalog check
+runs on request without a separate enable switch. The official catalog sees the
+firewall's public IP, but receives no hardware identifiers. Native syslog
+forwarding is controlled by OPNsense. Existing saved catalog enable settings
+are retained for compatibility but no longer prevent a requested check.
 
 | Data | Boundary and persistence |
 | --- | --- |
@@ -18,9 +20,27 @@ is controlled by OPNsense.
 | Events | Timestamp, source, kind, severity, and allowlisted normalized keywords. Raw log lines never enter history or exports. |
 | Diagnostics | Sample age, duration, provider state, bounded reason, inventory fingerprint, threshold provenance, and environment. |
 
+Firmware identity uses the saved hardware sample. After changing collection
+settings, it may be unavailable until the next sample; use **Reload saved
+readings** to retry. An unavailable sample is not evidence that identity fields
+are absent or that collection succeeded.
+
 Dashboard, CLI, and RRD feeds share only allowlisted NVMe metrics and `ix`/`igc`
 counters. Identity, temperatures outside the shared NVMe values, log text, and
 history are excluded. No feed is forwarded automatically.
+
+Storage inventory lists disk and NVMe controller records separately; a matching
+model or device name alone does not establish a disk-to-controller relationship.
+The controller's device-warning status does not represent every health or
+temperature condition, and its displayed counters are cumulative.
+ZFS inventory distinguishes reported vdev error counts from pool data errors
+and shows scan state only when the native source reports it.
+
+The display unit applies to temperature readings, findings, and device-profile
+temperature descriptions in the interface; JSON and CSV temperature data remain
+in Celsius. Thresholds are
+stored in whole degrees Celsius, so Fahrenheit edits are rounded to the nearest
+whole Celsius degree.
 
 Exports are local files and can still disclose operational inventory. Review
 them before transmission. There is no upload, import, cloud credential, or

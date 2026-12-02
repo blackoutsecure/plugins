@@ -35,7 +35,7 @@ jobs:
           cpu: "4"
           prepare: |
             env ASSUME_ALWAYS_YES=yes pkg update
-            pkg install -y rust pkgconf sqlite3 git python3 py312-sqlite3
+            pkg install -y rust pkgconf sqlite3 smartmontools dmidecode git python3 py312-sqlite3
           run: |
             set -eu
             workspace="$PWD"

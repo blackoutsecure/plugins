@@ -238,7 +238,7 @@ function initHwTimeline() {
             trace.reading.text(value == null ? '—' :
                 kind === 'nic' ? value.toLocaleString() :
                 kind === 'routing' ? (value === 1 ? 'Current default route' : 'Not default route') :
-                value.toFixed(1) + ' ' + temperature.symbol);
+                temperature.formatValue(value));
         }));
         draw();
     }

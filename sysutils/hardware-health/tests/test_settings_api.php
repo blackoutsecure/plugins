@@ -60,6 +60,16 @@ namespace OPNsense\HardwareHealth\Api {
     {
         return in_array($path, Fixture::$executables, true);
     }
+
+    function is_file($path)
+    {
+        return in_array($path, ['/boot/kernel/ncthwm.ko', '/boot/kernel/pchtherm.ko'], true);
+    }
+
+    function php_uname($mode)
+    {
+        return $mode === 'r' ? '15.1-RELEASE-p7' : '';
+    }
 }
 
 namespace {
@@ -153,6 +163,10 @@ namespace {
         && $status['packages']['smartmontools'] === '7.5_3' && !$status['smartmontools']
         && $status['x86info'],
         'Package registration is distinct from command availability.');
+    check($status['fan_driver'] === ['module_file' => true, 'kernel_release' => '15.1-RELEASE-p7'],
+        'The native fan module file and running kernel release are reported separately from packages.');
+    check($status['thermal_driver'] === ['module_file' => true, 'kernel_release' => '15.1-RELEASE-p7'],
+        'The native thermal module file and running kernel release are reported separately from packages.');
 
     Backend::$inventory = implode("\n", $nativeSets);
     $status = $controller->dependenciesAction();

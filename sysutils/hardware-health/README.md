@@ -47,7 +47,7 @@ network identifiers are redacted.
 ![Motherboard support and firmware evidence](docs/hardware/screenshots/firmware.png)
 
 Reported firmware, unverified board references, and manufacturer support links.
-Catalog checks remain opt-in.
+Supported catalogs can be checked on demand without a separate enable switch.
 
 ### Settings and diagnostics
 
@@ -61,10 +61,10 @@ Control local sampling, retention, display units, and optional readers.
 | --- | --- |
 | Overview | Show current CPU, ACPI, NVMe, fan, carrier, counter, route, and storage evidence with explicit warning/critical states. |
 | History | Retain bounded local samples, events, and trends. Missing readings and reset counters leave gaps instead of being reported as healthy zeroes. |
-| Network | Correlate carrier and error counters with assigned interfaces, the active default route, and configured backup paths. Gateway loss and latency remain in native Gateway Status. |
+| Network | Correlate carrier and error counters with assigned interfaces, the active default route, and configured backup paths. Inventory includes local, rule-based observations; cumulative counters are not treated as new errors. Gateway loss and latency remain in native Gateway Status. |
 | Storage | Report native NVMe temperature and warning state plus disk/ZFS inventory. Optional SMART readers can add more detail; no disk tests are started. |
 | Cooling | Report exposed CPU, auxiliary, ACPI, and fan evidence. Unsupported or permission-limited sources remain marked unavailable. |
-| Firmware | Show reported BIOS and motherboard identity, clearly labeled manual board references, manufacturer support links, and opt-in checks for supported BIOS catalogs. |
+| Firmware | Show reported BIOS and motherboard identity, clearly labeled manual board references, manufacturer support links, and on-demand checks for supported BIOS catalogs. |
 | Microcode | Distinguish the reported CPU vendor, applicable Intel/AMD plugin, installed package, and running revision. It does not install or apply microcode. |
 | Integration | Reuse OPNsense ACLs, MVC, configd, cron, dashboard widgets, syslog, and supplemental Health RRD feeds. |
 | Export | Export bounded JSON or filtered CSV for the selected history window. |
@@ -89,18 +89,32 @@ requires confirmation with the manufacturer.
 ## Requirements
 
 - OPNsense on a matching FreeBSD `amd64` appliance or supported guest.
-- `sqlite3` is the only required add-on package.
+- The package depends on `sqlite3`, `smartmontools`, and `dmidecode`.
+  Repository installs resolve them automatically; local package installation
+  requires them installed or their package archives alongside the candidate.
 - Rust and Python are build dependencies only; neither is needed to run the
   package on the firewall.
 
-Optional readers:
+Included readers remain optional to enable in Settings:
 
 | Tool | Adds |
 | --- | --- |
-| `smartmontools` / `os-smart` | NVMe identity and optional native ATA SMART detail |
-| `dmidecode` / `os-dmidecode` | Extended system, board, processor, and BIOS identity |
+| `smartmontools` | NVMe identity and optional native ATA SMART detail |
+| `dmidecode` | Extended system, board, processor, and BIOS identity |
+
+Other optional tools:
+
+| Tool | Adds |
+| --- | --- |
 | `x86info` | Running microcode revision where FreeBSD exposes it |
-| `curl` | Manual, opt-in check of fixed official firmware metadata endpoints |
+| `curl` | On-demand check of fixed official firmware metadata endpoints |
+
+The separate `os-smart` and `os-dmidecode` plugins are not required.
+
+Fan RPM requires an attached FreeBSD `ncthwm(4)` driver for a supported
+controller and exposed RPM sysctls. About shows the module file and running
+kernel release separately from actual readings. Missing readings do not prove
+that a fan is absent; the plugin does not load drivers.
 
 Package installation, removal, build prerequisites, upgrade behavior, and
 rollback guidance are in the [install guide](docs/hardware/install.md).

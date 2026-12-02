@@ -31,7 +31,7 @@ class FirmwareController extends ApiControllerBase
     public function identityAction()
     {
         $result = $this->readResult('firmware_identity');
-        if ($result['status'] !== 'failed') {
+        if ($result['status'] !== 'failed' || isset($result['inventory_status'])) {
             $settings = (new HardwareHealth())->general;
             $reference = [
                 'manufacturer' => trim((string)$settings->reference_manufacturer),

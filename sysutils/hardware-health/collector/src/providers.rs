@@ -698,7 +698,7 @@ const CONTRACTS: &[(&str, &str, &str, &str)] = &[
         "system_log",
         "fast",
     ),
-    ("fans", "Fan sensor driver", "", "none"),
+    ("fans", "Other fan sensor drivers", "", "none"),
     ("power", "Board power sensor driver", "", "none"),
     ("ipmi", "Local IPMI/BMC", "", "none"),
     ("ups", "NUT/UPS", "", "none"),

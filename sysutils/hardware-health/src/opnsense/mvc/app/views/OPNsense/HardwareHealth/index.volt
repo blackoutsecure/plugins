@@ -199,6 +199,34 @@
   .hw-inventory-disclosure .table-condensed :is(td, th) { padding: 6px 8px; }
   .hw-inventory-disclosure .table-condensed td { min-width: 7em; }
   .hw-inventory-disclosure .table-condensed td:last-child { min-width: 0; }
+  .hw-interface-table { min-width: 1050px; }
+  .hw-interface-table .hw-sort { white-space: nowrap; }
+  .hw-interface-table .hw-interface-counters { white-space: pre-line; font-variant-numeric: tabular-nums; }
+  .hw-interface-table .hw-interface-observation { min-width: 17em; }
+  .hw-interface-table .hw-interface-name { white-space: nowrap; }
+  .hw-sfp-table { min-width: 740px; table-layout: auto; }
+  .hw-sfp-table .hw-sort { white-space: nowrap; }
+  .hw-inventory-disclosure .hw-sfp-table td { min-width: 0; }
+  .hw-inventory-disclosure .hw-sfp-table td.hw-sfp-module { min-width: 13em; }
+  .hw-inventory-disclosure .hw-sfp-table td.hw-sfp-diagnostics { min-width: 13em; font-variant-numeric: tabular-nums; }
+  .hw-sfp-detail + .hw-sfp-detail { margin-top: 3px; }
+  .hw-sfp-label { font-weight: 600; margin-inline-end: 4px; }
+  .hw-sfp-reference { display: inline-block; margin-top: 6px; }
+  .hw-storage-table { min-width: 860px; table-layout: auto; }
+  .hw-storage-table .hw-sort { white-space: nowrap; }
+  .hw-inventory-disclosure .hw-storage-table td { min-width: 0; }
+  .hw-storage-device { min-width: 13em; }
+  .hw-storage-meta { display: block; margin-top: 3px; font-weight: normal; }
+  .hw-storage-health { display: inline-flex; align-items: center; gap: 5px; }
+  .hw-storage-counter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: 6px 16px; }
+  .hw-inventory-disclosure .hw-storage-table td.hw-storage-counters { min-width: 22em; }
+  .hw-storage-counter { font-variant-numeric: tabular-nums; }
+  .hw-storage-counter-label { display: block; font-size: .9em; }
+  .hw-storage-counter-value { font-weight: 600; }
+  .hw-zfs-table { min-width: 760px; table-layout: auto; }
+  .hw-zfs-table .hw-sort { white-space: nowrap; }
+  .hw-inventory-disclosure .hw-zfs-table td { min-width: 0; }
+  .hw-inventory-disclosure .hw-zfs-table td.hw-zfs-counters { min-width: 22em; }
   #hw-thermal { max-height: 20em; overflow-y: auto; }
   #hw-detail-tables .hw-filter { margin: 12px 0 4px; }
   .hw-filter { max-width: 32em; margin: 16px 0 24px; }
@@ -620,6 +648,7 @@
         <p id="hw-settings-firmware-recommendation" role="status">{{ lang._('Reading local hardware identity...') }}</p>
         <p id="hw-catalog-identity" class="hidden"></p>
         <a id="hw-catalog-diagnostics-link" href="#hw-firmware-diagnostics">{{ lang._('View detection diagnostics or report an issue') }}</a>
+        <button type="button" class="btn btn-link hidden" id="hw-catalog-retry">{{ lang._('Reload saved readings') }}</button>
       </div>
       <button class="btn btn-primary" type="button" id="hw-save">{{ lang._('Save') }}</button>
       <p id="hw-settings-dependency-status" role="status" aria-live="polite"></p>
@@ -627,7 +656,7 @@
       <section class="hw-detail-section" aria-labelledby="hw-settings-firmware-title">
         <h2 id="hw-settings-firmware-title" tabindex="-1">{{ lang._('Firmware checks') }}</h2>
         <p id="hw-settings-firmware-selection" class="hidden"></p>
-        <p id="hw-firmware-check-help">{{ lang._('Save your choices above before running a check. No hardware identifiers are sent to the catalog, and no firmware is downloaded or installed.') }}</p>
+        <p id="hw-firmware-check-help">{{ lang._('Save your catalog choice before checking. The official catalog sees your public IP; no hardware identifiers are sent, and no firmware is downloaded or installed.') }}</p>
         <button class="btn btn-link" type="button" id="hw-firmware-check" aria-describedby="hw-firmware-check-help">{{ lang._('Check BIOS/UEFI catalog') }}</button>
         <div class="hw-firmware-result" aria-live="polite">
           <h3 id="hw-firmware-status">{{ lang._('Not checked') }}</h3>
@@ -687,12 +716,12 @@
           </div>
         </section>
         <h3 id="hw-dependency-title">{{ lang._('Dependencies') }}</h3>
-        <p>{{ lang._('SQLite is the only required package. Optional tools add specific readings. Use OPNsense to manage packages; changing these settings does not install or remove them.') }}</p>
+        <p>{{ lang._('SQLite, smartmontools and dmidecode are package dependencies. Repository installs resolve them automatically; local package installs need the dependencies installed or their package archives alongside the plugin. Their additional readings remain optional in Settings. Changing these settings does not install or remove packages.') }}</p>
         <p id="hw-dependencies-status" role="status">{{ lang._('Checking local packages and commands...') }}</p>
         <table class="table table-condensed table-striped hw-about-table" aria-labelledby="hw-dependency-title">
           <thead>
             <tr>
-              <th scope="col">{{ lang._('Package') }}</th>
+              <th scope="col">{{ lang._('Package or driver') }}</th>
               <th scope="col">{{ lang._('Status and version') }}</th>
               <th scope="col">{{ lang._('Used for') }}</th>
             </tr>
@@ -704,13 +733,13 @@
               <td>{{ lang._('Local sample history') }}</td>
             </tr>
             <tr>
-              <th scope="row"><code>smartmontools</code><span class="hw-about-package-kind">{{ lang._('Optional') }}</span></th>
+              <th scope="row"><code>smartmontools</code><span class="hw-about-package-kind">{{ lang._('Included dependency') }}</span></th>
               <td data-package="smartmontools">{{ lang._('Checking...') }}</td>
               <td>{{ lang._('NVMe model and firmware; optional ATA SMART') }}
                 <span id="hw-about-smart-guidance" class="hw-about-context"></span></td>
             </tr>
             <tr>
-              <th scope="row"><code>dmidecode</code><span class="hw-about-package-kind">{{ lang._('Optional') }}</span></th>
+              <th scope="row"><code>dmidecode</code><span class="hw-about-package-kind">{{ lang._('Included dependency') }}</span></th>
               <td data-package="dmidecode">{{ lang._('Checking...') }}</td>
               <td>{{ lang._('Extended system, board and BIOS identity') }}
                 <span id="hw-about-dmi-guidance" class="hw-about-context"></span></td>
@@ -725,6 +754,18 @@
               <td data-package="x86info">{{ lang._('Checking...') }}</td>
               <td>{{ lang._('Reads the running microcode revision; does not apply updates') }}
                 <span id="hw-about-x86info-guidance" class="hw-about-context"></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>ncthwm(4)</code><span class="hw-about-package-kind">{{ lang._('Optional FreeBSD kernel driver') }}</span></th>
+              <td id="hw-about-fan-driver">{{ lang._('Checking...') }}</td>
+              <td>{{ lang._('Fan RPM on supported Nuvoton controllers; a module file does not establish that the driver is loaded or attached.') }}
+                <span id="hw-about-fan-readings" class="hw-about-context"></span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>pchtherm(4)</code><span class="hw-about-package-kind">{{ lang._('FreeBSD kernel driver') }}</span></th>
+              <td id="hw-about-thermal-driver">{{ lang._('Checking...') }}</td>
+              <td>{{ lang._('Chipset temperature on supported hardware. Supplied by FreeBSD, not installed or loaded by this plugin; a module file does not establish attachment or compatibility.') }}
+                <span id="hw-about-thermal-readings" class="hw-about-context"></span></td>
             </tr>
           </tbody>
         </table>
@@ -850,10 +891,6 @@
             </table>
           </section>
         </div>
-        <p id="hw-microcode-updates-link" class="hw-microcode-note hidden">
-          {{ lang._('Package versions do not indicate which microcode revision is running.') }}
-          <a href="/ui/core/firmware#updates">{{ lang._('Open OPNsense Updates') }}</a>
-        </p>
         <p id="hw-microcode-plugins" class="hw-microcode-note hidden">
           <a href="/ui/core/firmware#plugins">{{ lang._('Open OPNsense Plugins') }}</a>
         </p>
@@ -937,13 +974,12 @@ $(function () {
     const inventoryTypes = ['Hardware Identity', 'Interface Status', 'PCI Network', 'SFP', 'Fans', 'Storage', 'ZFS'];
     const tableColumns = {
         'Hardware Identity': ['section', 'field', 'value', 'reference'],
-        'Interface Status': ['interface', 'status', 'media', 'counters', 'reference'],
+        'Interface Status': ['interface', 'status', 'media', 'counters', 'observation', 'reference'],
         'PCI Network': ['interface', 'location', 'vendor_id', 'device_id', 'vendor', 'device'],
-        'SFP': ['interface', 'vendor', 'part_number', 'serial_number', 'date_code', 'capability',
-            'temperature_c', 'voltage_v', 'receive_power_dbm', 'transmit_power_dbm', 'transmit_bias_ma', 'reference'],
+        'SFP': ['interface', 'module', 'capability', 'diagnostics'],
         'Fans': ['name', 'rpm', 'activity'],
         'Storage': ['device', 'protocol', 'size', 'temperature', 'health', 'counters'],
-        'ZFS': ['name', 'status', 'health', 'counters'],
+        'ZFS': ['name', 'status', 'health', 'counters', 'scan'],
         'Events': ['timestamp', 'source', 'severity', 'message'],
         'Data-source availability': ['name', 'value']
     };
@@ -1063,7 +1099,7 @@ $(function () {
         microcodeState = 'checking';
         renderReaderGuidance();
         $('#hw-microcode-message').text('Reading saved CPU microcode evidence...');
-        for (const part of ['data', 'updates-link', 'plugins']) $('#hw-microcode-' + part).toggleClass('hidden', true);
+        for (const part of ['data', 'plugins']) $('#hw-microcode-' + part).toggleClass('hidden', true);
         const unavailable = (state, message) => {
             if (request !== microcodeRequest) return;
             microcodeState = state;
@@ -1104,7 +1140,6 @@ $(function () {
                 $('<td></td>').text(packageStates[value?.status] || 'Status unavailable').appendTo(row);
             });
             $('#hw-microcode-data').toggleClass('hidden', false);
-            $('#hw-microcode-updates-link').toggleClass('hidden', !physical || suggestPlugin || !(pluginInstalled || dataInstalled));
             $('#hw-microcode-plugins').toggleClass('hidden', !suggestPlugin);
             renderReaderGuidance();
         }).fail(response => {
@@ -1115,7 +1150,7 @@ $(function () {
             }
         });
     }
-    $('#hw-evidence-retry').on('click', () => { refresh(); loadMicrocode(); });
+    $('#hw-evidence-retry').on('click', () => { refresh(); firmwareLoaded = false; loadFirmware(); });
     $('#hw-about-microcode-link').on('click', event => {
         event.preventDefault();
         $('#hw-tab-firmware').tab('show');
@@ -1148,15 +1183,14 @@ $(function () {
             const values = keys.filter(reported).map(key => identity[key]);
             return values.length ? [label + ': ' + values.join(' ')] : [];
         });
-        const result = !identity ? 'Hardware identity could not be read. Reload the page to retry.' :
+        const result = !identity ? (data.message || 'Hardware identity could not be read. Reload saved readings to retry.') :
             context || (identity.conflicting_fields ? 'No catalog recommended: the reported identity fields conflict.' :
                 matched ? 'Auto-detected catalog: ' + data.recommended_catalog + '.' :
                 hasModel ? 'No supported catalog matches the reported hardware.' :
                 'No usable system or motherboard model was reported. The BIOS vendor alone cannot identify the board.');
-        const checkSetting = data.online_enabled === false ?
-            'Online checks are off. Auto-detection still uses local identity.' : '';
-        $('#hw-settings-firmware-recommendation').text([result, checkSetting].filter(Boolean).join(' '));
+        $('#hw-settings-firmware-recommendation').text(result);
         $('#hw-catalog-identity').text(names.join(' · ')).toggleClass('hidden', !names.length);
+        $('#hw-catalog-retry').toggleClass('hidden', Boolean(identity));
     }
     function renderDetectionReport(data, environment) {
         const identity = data.identity;
@@ -1217,7 +1251,7 @@ $(function () {
         if (issue.message) $('<p></p>').text(issue.message).appendTo(item);
     }
     function renderLocalFirmware(data) {
-        const environment = reportEnvironment(data.environment);
+        const environment = data.identity ? reportEnvironment(data.environment) : 'unknown';
         const conflict = data.identity?.conflicting_fields ? 'Some identity fields disagree and cannot be verified.' : '';
         const unidentified = data.observation && environment === 'physical' && !catalogDetection(data, environment).hasModel ?
             'No usable system or motherboard model was reported. Verify the exact board before using firmware guidance.' : '';
@@ -1238,9 +1272,9 @@ $(function () {
         $('#hw-firmware-source-details').toggleClass('hidden', !hasNotice);
     }
     function renderFirmwareCheck(data, manual) {
-        const environment = reportEnvironment(data.environment);
+        const environment = data.identity ? reportEnvironment(data.environment) : 'unknown';
         const states = {
-            not_checked: 'Not checked', disabled: 'Online checks disabled', identity_required: 'Identity required',
+            not_checked: 'Not checked', identity_required: 'Identity required',
             manual_review: 'Manual review required', unsupported: 'Automated check unsupported',
             current: 'Matches latest official catalog', update_available: 'New BIOS/UEFI update available', failed: 'Check failed'
         };
@@ -1308,11 +1342,16 @@ $(function () {
         $.getJSON('/api/hardwarehealth/firmware/identity').done(data => {
             if (request !== firmwareIdentityRequest) return;
             if (!data || typeof data.status !== 'string') { identityFailed(); return; }
+            if (data.inventory_status && data.inventory_status !== 'present') {
+                data = {...data, identity: null, environment: 'unknown', vendor: null,
+                    recommended_catalog: null, observation: null};
+            }
             if (data.status === 'failed' && !data.identity) firmwareLoaded = false;
             firmwareData = data;
             renderFirmwareViews();
         }).fail(identityFailed);
     }
+    $('#hw-catalog-retry').on('click', () => { refresh(); firmwareLoaded = false; loadFirmware(); });
     $('a[href="#hw-firmware"]').on('shown.bs.tab', loadFirmware);
     $('a[href="#hw-settings"]').on('shown.bs.tab', loadFirmware);
     $('#hw-firmware-check').on('click', () => {
@@ -1363,9 +1402,49 @@ $(function () {
         link.href = url; link.download = name; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+    const networkCounterLabels = {
+        crc_errs: 'CRC errors', input_frames: 'Received frames', rx_errs: 'Receive errors',
+        local_faults: 'Local faults', remote_faults: 'Remote faults',
+        input_errors: 'Input errors', output_errors: 'Output errors'
+    };
+    const networkFaultKeys = ['crc_errs', 'rx_errs', 'local_faults', 'remote_faults', 'input_errors', 'output_errors'];
+    function networkMedia(value) {
+        const media = text(value).replace(/&lt;|&gt;/g, entity => entity === '&lt;' ? '<' : '>');
+        const match = /^Ethernet autoselect \(([^<>]+) <([^<>]+)>\)$/.exec(media);
+        if (!match) return media;
+        const flags = match[2].split(',').map(flag => {
+            flag = flag.trim();
+            return flag === 'rxpause' ? 'RX pause' : flag === 'txpause' ? 'TX pause' : flag;
+        });
+        return [match[1].trim(), ...flags, 'autoselect'].filter(Boolean).join(' · ');
+    }
+    function networkCounters(counters) {
+        const entries = Object.entries(counters || {});
+        return entries.length ? entries.map(([key, value]) =>
+            (Object.hasOwn(networkCounterLabels, key) ? networkCounterLabels[key] : key.replace(/_/g, ' ')) + ': ' +
+            (Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : text(value))).join('\n') : 'Not exposed';
+    }
+    function networkObservation(nic) {
+        const parts = [];
+        if (nic.status === 'no carrier') parts.push('No carrier. If this port should be connected, check the cable and peer.');
+        const compared = networkFaultKeys.flatMap(key => {
+            const value = nic.fault_deltas?.[key];
+            return Number.isSafeInteger(value) && value >= 0 ? [{key, value}] : [];
+        });
+        const increases = compared.filter(item => item.value > 0);
+        if (increases.length) {
+            parts.push('New since the previous comparable sample: ' + increases.map(item =>
+                networkCounterLabels[item.key] + ' +' + item.value.toLocaleString()).join(', ') + '.');
+            parts.push('Check the cable or transceiver, peer port, and error trend.');
+        } else if (compared.length) {
+            parts.push('No increases in available comparable error counters.');
+        } else {
+            parts.push('No comparable error counters; cumulative values may be historical.');
+        }
+        return parts.join(' ');
+    }
     function buildInventoryRows() {
         const rows = [];
-        const temperature = temperatureDisplay(snapshot.meta?.temperature_display_unit);
         const add = (...values) => rows.push(evidenceRow(...values));
         const board = snapshot.board || [];
         const identity = new Map();
@@ -1402,6 +1481,7 @@ $(function () {
             const counters = Object.entries(nic.counters || {}).map(pair => pair.join(': ')).join(', ') || 'Not exposed';
             add('Interface Status', nic.name, text(nic.status) + ' / ' + text(nic.media) + ' / ' + counters,
                 {interface: text(nic.name), status: text(nic.status), media: text(nic.media), counters: counters,
+                    observation: networkObservation(nic), counter_display: networkCounters(nic.counters),
                     reference: /^ix\d+$|^igc\d+$/.test(nic.name) ? officialReference('Intel') : ''});
         });
         (snapshot.pci || []).forEach(device => {
@@ -1412,15 +1492,20 @@ $(function () {
                 vendor: text(device.vendor), device: text(device.device)
             });
         });
+        const sfpReading = (value, unit) => {
+            const numeric = typeof value === 'number' ? value :
+                typeof value === 'string' && value.trim() ? Number(value) : NaN;
+            return Number.isFinite(numeric) ? numeric.toFixed(2) + ' ' + unit : text(null);
+        };
         (snapshot.sfp || []).forEach(sfp => {
             const fields = {interface: text(sfp.interface), vendor: text(sfp.vendor || sfp.vendor_name),
                 part_number: text(sfp.part_number), serial_number: text(sfp.serial_number),
                 date_code: text(sfp.date_code), capability: text(sfp.capability || sfp.compliance),
-                temperature_c: Number.isFinite(Number(sfp.temperature_c)) ? temperature.fromCelsius(Number(sfp.temperature_c)).toFixed(1) + ' ' + temperature.symbol : text(null),
-                voltage_v: Number.isFinite(Number(sfp.voltage_v)) ? Number(sfp.voltage_v).toFixed(2) + ' V' : text(null),
-                receive_power_dbm: Number.isFinite(Number(sfp.receive_power_dbm)) ? Number(sfp.receive_power_dbm).toFixed(2) + ' dBm' : text(null),
-                transmit_power_dbm: Number.isFinite(Number(sfp.transmit_power_dbm)) ? Number(sfp.transmit_power_dbm).toFixed(2) + ' dBm' : text(null),
-                transmit_bias_ma: Number.isFinite(Number(sfp.transmit_bias_ma)) ? Number(sfp.transmit_bias_ma).toFixed(2) + ' mA' : text(null),
+                temperature_c: sfp.temperature_c,
+                voltage_v: sfpReading(sfp.voltage_v, 'V'),
+                receive_power_dbm: sfpReading(sfp.receive_power_dbm, 'dBm'),
+                transmit_power_dbm: sfpReading(sfp.transmit_power_dbm, 'dBm'),
+                transmit_bias_ma: sfpReading(sfp.transmit_bias_ma, 'mA'),
                 reference: officialReference(sfp.vendor || sfp.vendor_name)};
             add('SFP', fields.interface, Object.values(fields).join(' / '), fields);
         });
@@ -1439,16 +1524,21 @@ $(function () {
         (snapshot.drives || []).forEach(drive => {
             const fields = {
                 device: [drive.name, drive.model].filter(Boolean).join(' · '), protocol: drive.transport,
-                size: gib(drive.capacity_bytes), temperature: text(drive.temperature_c), health: hardwareStates[drive.health] || 'Unknown',
-                counters: countersText(drive.counters)
+                size: gib(drive.capacity_bytes), temperature: drive.temperature_c, health: hardwareStates[drive.health] || 'Unknown',
+                counters: countersText(drive.counters), storage_counters: drive.counters,
+                storage_name: drive.name, storage_model: drive.model, storage_state: drive.health
             };
             add('Storage', drive.name, fields.device, fields);
         });
         (snapshot.nvme || []).forEach(drive => {
+            const controller = String(drive.device || '').replace(/^\/dev\//, '');
+            const health = hwNvmeHealth(drive);
             const fields = {
-                device: drive.device, protocol: 'NVMe controller', temperature: text(drive.temperature_c), size: 'Not reported',
-                health: drive.critical_warning > 0 ? 'Critical' : drive.critical_warning === 0 ? 'No device warning' : 'Unknown',
-                counters: countersText(drive.health_counters)
+                device: drive.device, protocol: 'NVMe controller', temperature: drive.temperature_c, size: 'Not reported',
+                health: health.label, storage_state: health.state,
+                storage_name: drive.device, storage_model: identityField('NVMe ' + controller, 'Model'),
+                storage_firmware: identityField('NVMe ' + controller, 'Firmware version'),
+                counters: countersText(drive.health_counters), storage_counters: drive.health_counters
             };
             add('Storage', drive.device, fields.protocol, fields);
         });
@@ -1458,27 +1548,108 @@ $(function () {
                 data_errors: pool.data_errors, scan: pool.scan_state
             }).filter(([, value]) => value != null));
             add('ZFS', pool.name, pool.state, {status: pool.state, health: hardwareStates[pool.health] || 'Unknown',
-                counters: countersText(counts)});
+                counters: countersText(counts), pool_state: pool.health, pool_counts: counts,
+                scan: pool.scan_state || 'Not reported'});
         });
         return rows;
     }
     const filterQuery = selector => $(selector).val().trim().toLowerCase();
     function matchingRows(rows, query) {
         return query ? rows.filter(row => columns.some(key =>
-            String(row[key] ?? '').toLowerCase().includes(query))) : rows.slice();
+            String(row[key] ?? '').toLowerCase().includes(query) ||
+            ((row.table === 'SFP' && key === 'temperature_c') || (row.table === 'Storage' && key === 'temperature')) &&
+                evidenceValue(row, key).toLowerCase().includes(query)) ||
+            row.table === 'Interface Status' && ['observation', 'counter_display'].some(key =>
+                String(row[key] ?? '').toLowerCase().includes(query)) ||
+            row.table === 'Storage' && (['storage_name', 'storage_model', 'storage_firmware'].some(key =>
+                String(row[key] ?? '').toLowerCase().includes(query)) ||
+                evidenceValue(row, 'counters').toLowerCase().includes(query)) ||
+            row.table === 'ZFS' && ['counters', 'scan'].some(key =>
+                evidenceValue(row, key).toLowerCase().includes(query))) : rows.slice();
     }
     function sortedRows(entries, {key = 'name', ascending = true} = {}) {
-        return entries.sort((a, b) => (ascending ? 1 : -1) * String(a[key] ?? '').localeCompare(String(b[key] ?? '')));
+        const sortValue = row => row.table === 'SFP' && ['module', 'diagnostics'].includes(key) ?
+            evidenceValue(row, key) : String(row[key] ?? '');
+        return entries.sort((a, b) => (ascending ? 1 : -1) * sortValue(a).localeCompare(sortValue(b)));
     }
     const evidenceColumnLabels = {
         vendor_id: 'Vendor ID', device_id: 'Device ID', rpm: 'Fan speed', temperature_c: 'Temperature',
-        voltage_v: 'Voltage', receive_power_dbm: 'Rx power', transmit_power_dbm: 'Tx power', transmit_bias_ma: 'Bias current'
+        voltage_v: 'Voltage', receive_power_dbm: 'Rx power', transmit_power_dbm: 'Tx power', transmit_bias_ma: 'Bias current',
+        scan: 'Scan state'
     };
+    const storageCounterLabels = {
+        available_spare_percent: 'Available spare', spare_threshold_percent: 'Spare threshold',
+        percentage_used: 'Endurance used', media_errors: 'Media errors',
+        unsafe_shutdowns: 'Unsafe shutdowns', power_on_hours: 'Power-on hours',
+        data_units_read: 'Data units read', data_units_written: 'Data units written'
+    };
+    function storageCounterDetails(row) {
+        return Object.entries(row.storage_counters || {}).map(([key, value]) => {
+            const label = Object.hasOwn(storageCounterLabels, key) ? storageCounterLabels[key] : key.replace(/_/g, ' ');
+            const reading = Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : text(value);
+            return [label, reading + (['available_spare_percent', 'spare_threshold_percent', 'percentage_used'].includes(key) ? '%' : '')];
+        });
+    }
+    function zfsCounterDetails(row) {
+        return [
+            ['Vdev read errors', 'read_errors'], ['Vdev write errors', 'write_errors'],
+            ['Vdev checksum errors', 'checksum_errors'], ['Pool data errors', 'data_errors']
+        ].map(([label, key]) => {
+            const value = row.pool_counts?.[key];
+            return [label, Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : 'Not reported'];
+        });
+    }
+    function sfpDetails(row, key) {
+        const fields = key === 'module' ?
+            [['Vendor', 'vendor'], ['Part', 'part_number'], ['Serial', 'serial_number'], ['Date', 'date_code']] :
+            [['Temperature', 'temperature_c'], ['Voltage', 'voltage_v'], ['RX power', 'receive_power_dbm'],
+                ['TX power', 'transmit_power_dbm'], ['Bias current', 'transmit_bias_ma']];
+        const details = fields.map(([label, field]) => [label, evidenceValue(row, field)]);
+        return key === 'module' ? details.filter(([, value]) => value !== 'Not exposed') : details;
+    }
+    function evidenceValue(row, key) {
+        const value = row[key];
+        if (row.table === 'SFP' && ['module', 'diagnostics'].includes(key)) {
+            const details = sfpDetails(row, key);
+            return !details.length || details.every(([, item]) => item === 'Not exposed') ?
+                'Not exposed' : details.map(([label, item]) => label + ': ' + item).join('\n');
+        }
+        if (row.table === 'Interface Status' && key === 'media') return networkMedia(value);
+        if (row.table === 'Interface Status' && key === 'counters') return row.counter_display;
+        if (row.table === 'Interface Status' && key === 'status') {
+            return value === 'active' ? 'Active' : value === 'no carrier' ? 'No carrier' : text(value);
+        }
+        if (row.table === 'Storage' && key === 'device') {
+            return [row.storage_name, row.storage_model, row.storage_firmware && 'Firmware: ' + row.storage_firmware]
+                .filter(Boolean).join(' · ') || text(value);
+        }
+        if (row.table === 'Storage' && key === 'protocol' && typeof value === 'string') {
+            return value.toLowerCase() === 'nvme' ? 'NVMe' : value.toLowerCase() === 'ata' ? 'ATA' : value;
+        }
+        if (row.table === 'Storage' && key === 'counters') {
+            const details = storageCounterDetails(row);
+            return details.length ? details.map(([label, reading]) => label + ': ' + reading).join('\n') : 'Not reported';
+        }
+        if (row.table === 'ZFS' && key === 'counters') {
+            return zfsCounterDetails(row).map(([label, reading]) => label + ': ' + reading).join('\n');
+        }
+        if ((row.table === 'SFP' && key === 'temperature_c') ||
+            (row.table === 'Storage' && key === 'temperature')) {
+            const numeric = typeof value === 'number' ? value :
+                typeof value === 'string' && value.trim() ? Number(value) : NaN;
+            return Number.isFinite(numeric) ? temperatureDisplay(snapshot.meta?.temperature_display_unit).format(numeric) : text(null);
+        }
+        return text(value);
+    }
     function evidenceTable(target, title, entries, rerender) {
         const sort = tableSorts.get(title);
         const keys = tableColumns[title];
         const index = title === 'Events' ? inventoryTypes.length : inventoryTypes.indexOf(title);
         const table = $('<table class="table table-striped table-condensed"></table>');
+        if (title === 'Interface Status') table.addClass('hw-interface-table');
+        if (title === 'SFP') table.addClass('hw-sfp-table');
+        if (title === 'Storage') table.addClass('hw-storage-table');
+        if (title === 'ZFS') table.addClass('hw-zfs-table');
         $('<caption class="sr-only"></caption>').text(title).appendTo(table);
         const header = $('<tr></tr>').appendTo($('<thead></thead>').appendTo(table));
         keys.forEach(key => {
@@ -1508,19 +1679,64 @@ $(function () {
             const tr = $('<tr></tr>').appendTo(body);
             keys.forEach((key, index) => {
                 const cell = $(index === 0 ? '<th scope="row"></th>' : '<td></td>').appendTo(tr);
-                if (key === 'reference') {
+                if (title === 'Interface Status' && ['interface', 'counters', 'observation'].includes(key)) {
+                    cell.addClass({interface: 'hw-interface-name', counters: 'hw-interface-counters',
+                        observation: 'hw-interface-observation'}[key]);
+                }
+                if (title === 'Storage' && key === 'device') {
+                    cell.addClass('hw-storage-device').text(text(row.storage_name));
+                    if (row.storage_model) $('<span class="hw-storage-meta"></span>').text(row.storage_model).appendTo(cell);
+                    if (row.storage_firmware) $('<span class="hw-storage-meta"></span>')
+                        .text('Firmware: ' + row.storage_firmware).appendTo(cell);
+                } else if (['Storage', 'ZFS'].includes(title) && key === 'counters') {
+                    cell.addClass(title === 'Storage' ? 'hw-storage-counters' : 'hw-zfs-counters');
+                    const details = title === 'Storage' ? storageCounterDetails(row) : zfsCounterDetails(row);
+                    if (!details.length) cell.text('Not reported');
+                    else {
+                        const grid = $('<div class="hw-storage-counter-grid"></div>').appendTo(cell);
+                        details.forEach(([label, value]) => {
+                            const item = $('<div class="hw-storage-counter"></div>').appendTo(grid);
+                            $('<span class="hw-storage-counter-label"></span>').text(label).appendTo(item);
+                            $('<span class="hw-storage-counter-value"></span>').text(value).appendTo(item);
+                        });
+                    }
+                } else if (['Storage', 'ZFS'].includes(title) && key === 'health') {
+                    const badge = $('<span class="hw-storage-health"></span>').appendTo(cell);
+                    hardwareStatus(title === 'Storage' ? row.storage_state : row.pool_state, row.health)
+                        .attr('aria-hidden', 'true').appendTo(badge);
+                    $('<span></span>').text(row.health).appendTo(badge);
+                } else if (title === 'SFP' && ['module', 'diagnostics'].includes(key)) {
+                    cell.addClass(key === 'module' ? 'hw-sfp-module' : 'hw-sfp-diagnostics');
+                    const details = sfpDetails(row, key);
+                    if (!details.length || details.every(([, value]) => value === 'Not exposed')) {
+                        cell.text('Not exposed');
+                    } else {
+                        details.forEach(([label, value]) => {
+                            const line = $('<div class="hw-sfp-detail"></div>').appendTo(cell);
+                            $('<span class="hw-sfp-label"></span>').text(label + ':').appendTo(line);
+                            $('<span></span>').text(value).appendTo(line);
+                        });
+                    }
+                    if (key === 'module') {
+                        const link = officialReferences.find(item => item.url === row.reference);
+                        if (link) $('<a class="hw-sfp-reference" target="_blank" rel="noopener noreferrer"></a>')
+                            .attr('href', link.url).text(link.name + ' official support').appendTo(cell);
+                    }
+                } else if (key === 'reference') {
                     const link = officialReferences.find(item => item.url === row[key]);
                     if (link) $('<a target="_blank" rel="noopener noreferrer"></a>').attr('href', link.url)
                         .text(link.name + ' official support').appendTo(cell);
                 } else {
-                    cell.text(text(row[key]));
+                    cell.text(evidenceValue(row, key));
                 }
             });
             const copy = $('<button class="btn btn-default btn-xs hw-copy" type="button">Copy</button>')
                 .attr('aria-label', 'Copy ' + title + ' row: ' + row.name);
             copy.on('click', () => {
                 if (!navigator.clipboard) { showError('Clipboard is unavailable.'); return; }
-                navigator.clipboard.writeText(keys.map(key => text(row[key])).join('\t')).catch(() => showError('Could not copy row.'));
+                const values = keys.map(key => evidenceValue(row, key));
+                if (title === 'SFP' && row.reference) values.push(row.reference);
+                navigator.clipboard.writeText(values.join('\t')).catch(() => showError('Could not copy row.'));
             });
             copy.appendTo($('<td></td>').appendTo(tr));
         });
@@ -1547,6 +1763,21 @@ $(function () {
             const summary = $('<summary></summary>').text(type).appendTo(disclosure);
             $('<span class="hw-inventory-count"></span>').text('(' + entries.length + ')').appendTo(summary);
             inventoryDisclosures.set(type, disclosure);
+            if (type === 'Interface Status') {
+                $('<p class="hw-inventory-note"></p>')
+                    .text('Counters are cumulative. Observations use available changes between comparable samples; they are rules, not AI diagnosis.')
+                    .appendTo(disclosure);
+            }
+            if (type === 'Storage') {
+                $('<p class="hw-inventory-note"></p>')
+                    .text('Disk and controller records are listed separately. Counters are cumulative; device warnings do not assess temperature or every aspect of drive health.')
+                    .appendTo(disclosure);
+            }
+            if (type === 'ZFS') {
+                $('<p class="hw-inventory-note"></p>')
+                    .text('Health reflects the reported pool state and data errors. Vdev counters may be historical; missing counts and scan state are not treated as zero or a completed scan.')
+                    .appendTo(disclosure);
+            }
             evidenceTable(disclosure, type, entries, renderInventoryTables);
         }
         $('#hw-inventory-search-status').text(query ? (hits ?
@@ -1667,8 +1898,33 @@ $(function () {
             missing.length ? 'Not reported: ' + missing.join(', ') + '.' : 'Basic system and BIOS identity is already reported.'));
         $('#hw-about-x86info-guidance').text(context.hostManaged ? 'Check microcode on the host instead.' :
             'Requires a supported host with an existing cpuctl device.');
+        const fanDriver = dependencies?.fan_driver;
+        const release = typeof fanDriver?.kernel_release === 'string' && fanDriver.kernel_release ?
+            ' Running kernel: ' + fanDriver.kernel_release + '; no separate driver package version.' : '';
+        $('#hw-about-fan-driver').text(typeof fanDriver?.module_file !== 'boolean' ?
+            'Module availability not checked.' : (fanDriver.module_file ?
+                'Kernel module file found.' : 'Kernel module file not found; it may be built into the kernel.') + release);
+        const fanStatus = {
+            present: 'Fan RPM readings are exposed in the saved sample.',
+            disabled: 'Fan RPM reading is disabled.',
+            not_exposed: 'No fan RPM readings are exposed; this does not prove a fan is absent.'
+        };
+        $('#hw-about-fan-readings').text(sampleNote || fanStatus[sources.fan_rpm] ||
+            (sample ? 'Fan RPM source unavailable; see Data-source health.' : 'Waiting for a saved hardware sample.'));
+        const thermalDriver = dependencies?.thermal_driver;
+        const thermalRelease = typeof thermalDriver?.kernel_release === 'string' && thermalDriver.kernel_release ?
+            ' Running kernel: ' + thermalDriver.kernel_release + '; no separate driver package version.' : '';
+        $('#hw-about-thermal-driver').text(typeof thermalDriver?.module_file !== 'boolean' ?
+            'Module availability not checked.' : (thermalDriver.module_file ?
+                'Kernel module file found.' : 'Kernel module file not found; it may be built into the kernel.') + thermalRelease);
+        const thermalStatus = {
+            present: 'Additional platform temperature readings are exposed in the saved sample.',
+            not_exposed: 'No additional platform temperature readings are exposed.'
+        };
+        $('#hw-about-thermal-readings').text(sampleNote || thermalStatus[sources.platform_thermal] ||
+            (sample ? 'Platform thermal source unavailable; see Data-source health.' : 'Waiting for a saved hardware sample.'));
     }
-    function renderDeviceProfile(profile) {
+    function renderDeviceProfile(profile, temperature) {
         const status = profile?.match_status || 'unavailable';
         const labels = {
             detected: 'Hardware profile match; manufacturer and board revision are not verified: ' + (profile?.name || 'known profile'),
@@ -1685,12 +1941,12 @@ $(function () {
             'Fan: ' + physical + '.',
             fan.physical_evidence || '',
             fan.tachometer_requirement || ''
-        ].filter(Boolean).join(' ') : '');
+        ].filter(Boolean).map(value => temperature.description(value)).join(' ') : '');
         const fillList = (selector, values) => {
             const target = $(selector).empty();
             (Array.isArray(values) ? values : [])
                 .filter(value => typeof value === 'string' && value.length <= 600)
-                .forEach(value => $('<li></li>').text(value).appendTo(target));
+                .forEach(value => $('<li></li>').text(temperature.description(value)).appendTo(target));
         };
         fillList('#hw-device-profile-facts', profile?.facts);
         fillList('#hw-device-profile-conditions', profile?.operating_conditions);
@@ -1719,7 +1975,7 @@ $(function () {
         const sampleTime = Date.parse(data.meta?.sampled_at === undefined ? data.meta?.generated_at : data.meta.sampled_at);
         $('#hw-updated').text('Last updated: ' + (Number.isFinite(sampleTime) ? new Date(sampleTime).toLocaleString() : 'Waiting for a sample'));
         inventory.render(data, temperature, snapshotEnvironment(), sources => missingTelemetry(data, sources));
-        renderDeviceProfile(data.device_profile);
+        renderDeviceProfile(data.device_profile, temperature);
         renderSources();
         inventoryRows = buildInventoryRows();
         renderRange();
@@ -1800,7 +2056,7 @@ $(function () {
             ['window_end', new Date(range.end).toISOString()], ['environment', snapshotEnvironment()], columns];
         const rows = [...inventoryRows, ...eventRows, ...sourceRows];
         sortedRows(matchingRows(rows, filterQuery('#hw-filter'))).slice(0, snapshot.meta?.limits?.max_csv || 5000)
-            .forEach(row => lines.push(columns.map(key => row[key] || '')));
+            .forEach(row => lines.push(columns.map(key => row[key] ?? '')));
         download('hardware-health.csv', lines.map(row => row.map(quote).join(',')).join('\r\n'), 'text/csv');
     });
     initHwSettings(() => saveFormToEndpoint('/api/hardwarehealth/settings/set', 'frm_HwSettings', () => {
@@ -1812,7 +2068,7 @@ $(function () {
                 catalogPending = false;
                 $('#hw-firmware-check').prop('disabled', false);
                 refresh();
-                if (firmwareLoaded) {
+                if (firmwareIdentityRequest > 0) {
                     firmwareLoaded = false;
                     loadFirmware();
                 }
@@ -1821,6 +2077,7 @@ $(function () {
     }), data => {
         dependencies = data;
         if (snapshot) renderSources();
+        renderReaderGuidance();
         renderFirmwareViews();
         if (microcodeRequest > 0) loadMicrocode();
     }, temperatureDisplay);

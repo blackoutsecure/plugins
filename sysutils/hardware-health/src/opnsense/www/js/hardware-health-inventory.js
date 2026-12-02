@@ -1,3 +1,14 @@
+function hwNvmeHealth(disk) {
+    const spare = disk.health_counters?.available_spare_percent;
+    const limit = disk.health_counters?.spare_threshold_percent;
+    const percent = value => Number.isFinite(value) && value >= 0 && value <= 100;
+    if (disk.critical_warning > 0 || disk.smart_passed === false || (percent(spare) && percent(limit) && spare < limit)) {
+        return {state: 'critical', label: 'Critical'};
+    }
+    return disk.critical_warning === 0 || disk.smart_passed === true ?
+        {state: 'ok', label: 'No device warning'} : {state: 'unknown', label: 'Unknown'};
+}
+
 function initHwInventory(hardwareStates, capabilityStates, hardwareStatus) {
     'use strict';
     const finite = Number.isFinite;
@@ -70,7 +81,7 @@ function initHwInventory(hardwareStates, capabilityStates, hardwareStatus) {
             'Core temperatures': stats.join(' · '),
             'Reported Tjmax': limits.length ? display.format(Math.min(...limits)) : null,
             'Minimum thermal headroom': headroom.length ?
-                (display.fromCelsius(Math.min(...headroom)) - display.fromCelsius(0)).toFixed(1) + ' ' + display.symbol : null,
+                display.formatValue(display.fromCelsius(Math.min(...headroom)) - display.fromCelsius(0)) : null,
             'ECC status': badge(data.summary?.memory?.status, stateLabel(data.summary?.memory?.status),
                 data.summary?.memory?.status !== 'ok')
         });
@@ -133,10 +144,9 @@ function initHwInventory(hardwareStates, capabilityStates, hardwareStatus) {
             const name = disk.device.replace(/^\/dev\//, '');
             const model = data.board?.find(row => row.section === 'NVMe ' + name && row.field === 'Model')?.value;
             const spare = counters.available_spare_percent, limit = counters.spare_threshold_percent;
-            const critical = disk.critical_warning > 0 || disk.smart_passed === false || (percent(spare) && percent(limit) && spare < limit);
-            const state = critical ? 'critical' : disk.critical_warning === 0 || disk.smart_passed === true ? 'ok' : 'unknown';
-            device(name, model ? 'NVMe controller · ' + model : 'NVMe controller', state,
-                state === 'ok' ? 'No device warning' : undefined, {
+            const health = hwNvmeHealth(disk);
+            device(name, model ? 'NVMe controller · ' + model : 'NVMe controller', health.state,
+                health.state === 'ok' ? health.label : undefined, {
                     Temperature: temperature(disk.temperature_c, display), 'Available spare': spareGauge(spare, limit),
                     'Endurance used': finite(counters.percentage_used) ? number(counters.percentage_used) + '%' : null,
                     'Media errors': number(counters.media_errors), 'Unsafe shutdowns': number(counters.unsafe_shutdowns)
@@ -186,8 +196,9 @@ function initHwInventory(hardwareStates, capabilityStates, hardwareStatus) {
             const carrierLabel = carrier === 'active' ? 'Carrier up' : carrier === 'no carrier' ? 'No carrier' :
                 carrier && carrier !== 'unknown' ? carrier : 'Not reported';
             const link = $('<div class="hw-link-status"></div>');
-            badge(carrierState, carrierLabel, carrier !== 'active').appendTo(link);
-            if (fault) badge('warning', '+' + number(fault[1]) + ' ' + counterLabels[fault[0]], true).appendTo(link);
+            const linkLabel = fault ? carrierLabel + ' · +' + number(fault[1]) + ' ' + counterLabels[fault[0]] :
+                carrierLabel;
+            badge(fault ? 'warning' : carrierState, linkLabel, fault || carrier !== 'active').appendTo(link);
             const context = $('<div></div>');
             $('<span></span>').text(role).appendTo(context);
             (route?.gateways || []).forEach(gateway => {
@@ -199,7 +210,7 @@ function initHwInventory(hardwareStates, capabilityStates, hardwareStatus) {
                 carrier === 'no carrier' && !fault;
             (spare ? spares : main).push({rank: current ? 0 : tiered ? 1 : assigned ? 2 : 3, values: [port, link, context]});
         });
-        const headings = ['Port', 'Carrier / errors', 'Routing role'];
+        const headings = ['Port', 'Link / new errors', 'Routing role'];
         table('#hw-routing-context', 'Configured or observed network ports', headings,
             main.sort((a, b) => a.rank - b.rank).map(row => row.values),
             spares.length ? 'Only unassigned ports without carrier were reported.' : unavailable(['ifconfig', 'nic']));

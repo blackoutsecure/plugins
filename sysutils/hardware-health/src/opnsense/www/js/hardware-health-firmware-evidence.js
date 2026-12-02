@@ -79,7 +79,7 @@ function renderHwFirmwareEvidence(data, fields) {
     const calendar = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'});
     const reported = value => typeof value === 'string' && value.trim() !== '';
     const present = value => typeof value === 'boolean' || reported(value);
-    const reading = value => typeof value === 'boolean' ? (value ? 'Supported' : 'Not supported') :
+    const reading = value => !data.identity ? 'Unavailable' : typeof value === 'boolean' ? (value ? 'Supported' : 'Not supported') :
         reported(value) ? value : 'Not reported';
 
     function releaseDate(value) {
@@ -106,7 +106,7 @@ function renderHwFirmwareEvidence(data, fields) {
             group === 'system' ? key.startsWith('system_') : group === 'board' ? key.startsWith('board_') :
                 !key.startsWith('system_') && !key.startsWith('board_'));
         const count = rows.filter(([key]) => present(identity[key])).length;
-        $('#hw-firmware-fields-' + group).text(count + ' / ' + rows.length + ' reported');
+        $('#hw-firmware-fields-' + group).text(data.identity ? count + ' / ' + rows.length + ' reported' : 'Unavailable');
         $('#hw-firmware-meter-' + group).attr('width', 100 * count / rows.length);
         renderHwFirmwareRows($('#hw-firmware-' + group), rows.map(([key, label]) => [label, reading(identity[key])]));
     }

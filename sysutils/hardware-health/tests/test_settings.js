@@ -3,10 +3,12 @@ const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 const code = fs.readFileSync('src/opnsense/www/js/hardware-health-settings.js', 'utf8');
+const form = fs.readFileSync('src/opnsense/mvc/app/controllers/OPNsense/HardwareHealth/forms/general.xml', 'utf8');
+assert(!form.includes('hardwarehealth.general.firmware_online'), 'catalog checks have no separate enable control');
 const temperature = fs.readFileSync('src/opnsense/www/js/hardware-health-temperature.js', 'utf8').replace('export function', 'function');
 const canonical = {cpu_warn: '80', nvme_warn: '70', cpu_critical: '95', nvme_critical: '85'};
 const thresholdNames = Object.keys(canonical);
-const names = ['smartctl', 'smart_ata', 'dmidecode', 'firmware_online', 'firmware_catalog', 'enabled', 'share_metrics',
+const names = ['smartctl', 'smart_ata', 'dmidecode', 'firmware_catalog', 'enabled', 'share_metrics',
     'interval', 'retention', 'dashboard_feed', 'local_feed', 'interfaces', 'rrd_feed', 'syslog_nvme',
     'temperature_display_unit', ...thresholdNames];
 const fields = Object.fromEntries(names.map(name => [name, {
@@ -63,6 +65,19 @@ const context = {$, document, window: {}, setFormData(id, data) {
     }
 }};
 vm.runInNewContext(temperature + '\n' + code, context);
+const fahrenheit = context.temperatureDisplay('fahrenheit');
+for (const [celsius, expected] of [[-40, -40], [0, 32], [27.9, 82.22], [43, 109.4], [100, 212], [105, 221]]) {
+    assert(Math.abs(fahrenheit.fromCelsius(celsius) - expected) < 1e-10);
+    assert(Math.abs(fahrenheit.toCelsius(expected) - celsius) < 1e-10);
+}
+assert.strictEqual(fahrenheit.format(43.25), '109.9 °F', 'half-tenths round consistently');
+assert.strictEqual(fahrenheit.description('0 to 60 C operating, -40 to 80 C storage; 105 C limit.'),
+    '32.0 °F to 140.0 °F operating, -40.0 °F to 176.0 °F storage; 221.0 °F limit.');
+assert.strictEqual(context.temperatureDisplay('celsius').description('0 to 60 C range'), '0 to 60 C range');
+assert.strictEqual(fahrenheit.description('4 x I226-V, 2x CPU-FAN and 95 percent'),
+    '4 x I226-V, 2x CPU-FAN and 95 percent');
+assert.strictEqual(fahrenheit.formatValue(fahrenheit.fromCelsius(25) - fahrenheit.fromCelsius(0)), '45.0 °F',
+    'temperature differences do not include the Fahrenheit offset');
 let saved, reported, savedThresholds;
 context.initHwSettings(() => {
     saved = Object.fromEntries(names.map(name => [name, fields[name].checked]));
@@ -73,7 +88,7 @@ const settings = requests['/api/hardwarehealth/settings/get'][0];
 const dependencies = requests['/api/hardwarehealth/settings/dependencies'];
 settings.doneCallback({enabled: false, share_metrics: true, dashboard_feed: true,
     local_feed: false, rrd_feed: true, syslog_nvme: true, smartctl: true, dmidecode: true,
-    firmware_online: true, firmware_catalog: 'auto'});
+    firmware_catalog: 'auto'});
 assert.strictEqual(ui['#hw-interface-inventory-status'].parent, interfacesCell);
 assert.strictEqual(ui['#hw-interface-inventory-status'].classes.hidden, true);
 assert.strictEqual(ui['#hw-catalog-feedback'].parent, catalogCell);
@@ -97,12 +112,6 @@ assert.strictEqual(packageText('os-cpu-microcode-intel'), 'Installed · 1.1_1');
 assert.strictEqual(packageText('os-cpu-microcode-amd'), 'Not installed');
 assert(fields.smartctl.disabled && !fields.smartctl.checked);
 assert(!fields.dmidecode.disabled && fields.dmidecode.checked);
-assert(!fields.firmware_catalog.disabled);
-fields.firmware_online.checked = false;
-fields.firmware_online.events.change();
-assert(fields.firmware_catalog.disabled);
-fields.firmware_online.checked = true;
-fields.firmware_online.events.change();
 assert(!fields.firmware_catalog.disabled);
 assert(fields.dashboard_feed.disabled && !fields.dashboard_feed.checked);
 assert(fields.rrd_feed.disabled && !fields.rrd_feed.checked);
@@ -171,8 +180,7 @@ assert(fields.smartctl.disabled && fields.dmidecode.disabled && fields.local_fee
 ui['#hw-dependencies-retry'].events.click();
 dependencies[2].doneCallback({smartmontools: true, dmidecode: true, curl: false, packages: null});
 assert(!fields.smartctl.disabled && !fields.smartctl.checked, 'installing does not opt in automatically');
-assert(fields.firmware_online.disabled && !fields.firmware_online.checked);
-assert(fields.firmware_catalog.disabled);
+assert(!fields.firmware_catalog.disabled, 'catalog choice stays editable even when curl is unavailable');
 assert.strictEqual(packageText('curl'), 'Package unknown · Command unavailable');
 assert.strictEqual(packageText('smartmontools'), 'Package unknown · Command available');
 assert(!ui['#hw-save'].disabled, 'failure to list package versions does not block the rest of Settings');
@@ -188,7 +196,7 @@ ui['#hw-dependencies-retry'].events.click();
 dependencies[5].doneCallback({smartmontools: false, dmidecode: false, curl: false,
     packages: {...packages, sqlite3: null, smartmontools: null, dmidecode: null}});
 assert.strictEqual(packageText('sqlite3'), 'Not installed');
-assert(ui['#hw-dependencies-status'].text.includes('Required SQLite package was not found'));
+assert(ui['#hw-dependencies-status'].text.includes('Required package(s) not found: sqlite3, smartmontools, dmidecode'));
 ui['#hw-dependencies-retry'].events.click();
 dependencies[6].doneCallback({smartmontools: true, dmidecode: 'unknown', curl: true});
 assert(ui['#hw-save'].disabled && ui['#hw-dependencies-status'].text.includes('Could not check local packages'));

@@ -18,10 +18,18 @@ the registry before UI code depends on it.
 | Events | Bounded kernel/system tail and an optional local beep-correlation file. Raw text is immediately normalized. |
 | Firmware catalog | Fixed official HTTPS GETs through curl, POST-only from the authorized controller, with response and redirect restrictions. |
 
-The required package is `sqlite3`. `curl`, `smartmontools`, `dmidecode`, and
-`x86info` are command-detected optional tools. `os-smart`, `os-dmidecode`, and
-the official CPU microcode plugins may provide those commands, but their
-mutation actions are not provider APIs for this plugin.
+The package requires `sqlite3`, `smartmontools`, and `dmidecode`; the latter
+two readers remain opt-in in Settings. `curl` and `x86info` are
+command-detected optional tools. `os-smart`, `os-dmidecode`, and the official
+CPU microcode plugins are not required, and their mutation actions are not
+provider APIs for this plugin.
+
+FreeBSD supplies `pchtherm(4)` where available. About reports the module file
+and running kernel release, not driver attachment or hardware compatibility.
+The plugin does not load it, and its presence does not guarantee a platform
+temperature reading. IPMI/BMC, UPS, board power, ECC/MCA and PCIe telemetry
+still require compatible hardware and verified adapters; installing tools
+alone does not make these sources available.
 
 No generic provider SDK is vendored. No `bos-*` package is added until a release
 and a second consumer justify it.
@@ -52,7 +60,14 @@ they perform hardware writes. If a future verified board needs one, it must be
 an optional, separately installed read-only provider with a proven command
 contract and license—not a hidden crate or package dependency.
 
-FreeBSD and OPNsense source contain `ncthwm`, but the OPNsense 26.7 GENERIC
-configuration does not list it as an in-kernel device. Runtime availability of
-an attachable module is unverified and Hardware Health never loads it. Until the
-driver is present and attached, the exact source result is `not_exposed`.
+The About page shows whether an `ncthwm.ko` file is present and the running
+kernel release; the driver does not have a separate package version. A module
+file does not prove the driver is loaded, attached, or compatible with the
+hardware. Hardware Health never loads it. Until a supported driver exposes RPM
+sysctls, the source result is `not_exposed`; this does not prove a fan is absent.
+
+`ncthwm` supports Nuvoton controllers, not an ITE IT8613. An experimental
+[IT8613 driver proposal](https://reviews.freebsd.org/D39970) remains under
+review and reports a possible ACPI conflict and severe CPU throttling; it is
+not a Hardware Health dependency and should not be treated as a supported
+production driver.

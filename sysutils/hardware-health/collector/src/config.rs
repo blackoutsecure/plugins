@@ -40,7 +40,6 @@ pub struct Settings {
     pub dashboard_feed: bool,
     pub local_feed: bool,
     pub rrd_feed: bool,
-    pub firmware_online: bool,
     pub firmware_catalog: FirmwareCatalog,
 }
 
@@ -99,7 +98,7 @@ impl Settings {
                 Self::parse(&text)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                Self::parse("[general]\nenabled=0\nfirmware_online=0")
+                Self::parse("[general]\nenabled=0")
             }
             Err(error) => Err(error.into()),
         }
@@ -159,6 +158,8 @@ impl Settings {
             None => Ok(default),
             _ => Err(ConfigError::Invalid(key)),
         };
+        // Accept the retired setting in previously generated configurations.
+        flag("firmware_online", false)?;
         let number = |key, default, min, max| match values.get(key) {
             Some(value) => value
                 .parse::<u32>()
@@ -214,7 +215,6 @@ impl Settings {
             dashboard_feed: flag("dashboard_feed", true)?,
             local_feed: flag("local_feed", false)?,
             rrd_feed: flag("rrd_feed", true)?,
-            firmware_online: flag("firmware_online", false)?,
             firmware_catalog: match values.get("firmware_catalog").copied() {
                 None | Some("auto") => FirmwareCatalog::Auto,
                 Some("protectli") => FirmwareCatalog::Protectli,

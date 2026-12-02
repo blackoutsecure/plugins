@@ -24,7 +24,8 @@ assert re.search(
 )
 assert re.search(r"^PLUGIN_LICENSE=\s+BSD2CLAUSE$", makefile, re.MULTILINE)
 assert re.search(r"^PLUGIN_TIER=\s+4$", makefile, re.MULTILINE)
-assert re.search(r"^PLUGIN_DEPENDS=\s+sqlite3$", makefile, re.MULTILINE)
+dependencies = re.search(r"^PLUGIN_DEPENDS=\s+(.+)$", makefile, re.MULTILINE)
+assert dependencies and set(dependencies.group(1).split()) == {"sqlite3", "smartmontools", "dmidecode"}
 
 assert re.search(r'^version = "0\.3\.0"$', cargo, re.MULTILINE)
 assert 'authors = ["Hardware Health contributors"]' in cargo

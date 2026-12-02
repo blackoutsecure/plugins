@@ -61,8 +61,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     const featureCommands = {
         smartctl: 'smartmontools',
         smart_ata: 'smartmontools',
-        dmidecode: 'dmidecode',
-        firmware_online: 'curl'
+        dmidecode: 'dmidecode'
     };
     const feeds = ['dashboard_feed', 'local_feed', 'rrd_feed'];
     const samplerOptions = ['interval', 'retention', 'syslog_nvme'];
@@ -71,7 +70,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     let loaded = false, dependencies = null, dependencyRequest = 0;
 
     function updateCatalog() {
-        catalog.disabled = !loaded || !dependencies?.curl || !field('firmware_online').checked;
+        catalog.disabled = !loaded;
         $(catalog).selectpicker('refresh');
     }
 
@@ -148,9 +147,11 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
             }
             dependencies = data;
             renderPackages(data);
+            const missing = data.packages && ['sqlite3', 'smartmontools', 'dmidecode']
+                .filter(name => data.packages[name] === null);
             $('#hw-dependencies-status').text(!data.packages ?
                 'Package versions could not be checked. Feature availability still uses the command checks.' :
-                data.packages.sqlite3 === null ? 'Required SQLite package was not found. Check OPNsense Packages.' :
+                missing.length ? 'Required package(s) not found: ' + missing.join(', ') + '. Check OPNsense Packages.' :
                 'Versions are from the local package database. No update check was run.');
             $('#hw-settings-dependency-status').text('');
             if (onDependencies) onDependencies(data);
@@ -181,7 +182,6 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     $('#hw-dependencies-retry').on('click', checkDependencies);
     $(field('enabled')).on('change', update);
     $(field('share_metrics')).on('change', update);
-    $(field('firmware_online')).on('change', updateCatalog);
     $(units).on('change', () => {
         if (!loaded || units.value === displayedUnit) return;
         if (validateThresholds(true)) {
