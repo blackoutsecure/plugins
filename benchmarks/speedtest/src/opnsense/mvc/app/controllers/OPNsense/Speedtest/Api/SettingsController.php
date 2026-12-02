@@ -9,6 +9,7 @@ namespace OPNsense\Speedtest\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
 use OPNsense\Base\UserException;
+use OPNsense\Core\ACL;
 use OPNsense\Core\Backend;
 use OPNsense\Core\Config;
 
@@ -328,6 +329,35 @@ class SettingsController extends ApiMutableModelControllerBase
         }
     }
 
+    public function factoryResetAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['result' => 'error', 'state' => 'unchanged',
+                'message' => gettext('A POST request is required')];
+        }
+        try {
+            $this->throwReadOnly();
+        } catch (UserException $exception) {
+            return ['result' => 'error', 'state' => 'unchanged',
+                'message' => gettext('Factory reset requires write access.')];
+        }
+        if (!(new ACL())->isPageAccessible($this->getUserName(), '/api/speedtest/shaper/autosave')) {
+            return ['result' => 'error', 'state' => 'unchanged',
+                'message' => gettext('Factory reset also requires the Traffic shaper privilege.')];
+        }
+        if ((string)$this->request->getPost('confirm') !== '1') {
+            return ['result' => 'error', 'state' => 'unchanged',
+                'message' => gettext('Confirm the factory reset before continuing.')];
+        }
+
+        $result = json_decode(trim((new Backend())->configdRun('speedtest factory-reset')), true);
+        if (!is_array($result) || !in_array($result['result'] ?? '', ['saved', 'error', 'partial', 'unknown'], true)) {
+            return ['result' => 'unknown', 'message' =>
+                gettext('The reset could not be confirmed. Reload the page and check the settings before retrying.')];
+        }
+        return $result;
+    }
+
     public function toggleProviderAction($provider, $enabled = null)
     {
         if (!$this->request->isPost()) {
@@ -509,6 +539,12 @@ class SettingsController extends ApiMutableModelControllerBase
         ]);
     }
 
+    private function speedtestConfigFingerprint(): string
+    {
+        $node = Config::getInstance()->object()->OPNsense->speedtest ?? null;
+        return $node === null ? '' : hash('sha256', (string)$node->asXML());
+    }
+
     public function refreshServersAction($provider = 'all', $automatic = '0')
     {
         if (!$this->request->isPost()) {
@@ -519,6 +555,7 @@ class SettingsController extends ApiMutableModelControllerBase
             return ['error' => gettext('Invalid provider')];
         }
 
+        $fingerprint = $this->speedtestConfigFingerprint();
         $providerStatus = json_decode(
             trim((new Backend())->configdRun('speedtest providers')),
             true
@@ -601,6 +638,9 @@ class SettingsController extends ApiMutableModelControllerBase
         $config = Config::getInstance();
         $config->lock();
         try {
+            if ($fingerprint !== $this->speedtestConfigFingerprint()) {
+                return ['error' => gettext('Speedtest settings changed during the catalog check. Retry the check.')];
+            }
             $this->invalidateModel();
             $model = $this->getModel();
             $serverField = $model->getNodeByReference('servers.server');

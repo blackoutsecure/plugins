@@ -300,7 +300,9 @@ class SpeedtestOrchestrator:
             )
         ]
 
-    def servers_for_provider(self, provider_id: str) -> Tuple[List[Server], List[str]]:
+    def servers_for_provider(
+        self, provider_id: str, *, refresh_for_run: bool = False
+    ) -> Tuple[List[Server], List[str]]:
         warnings = []
         if provider_id not in self.adapters:
             raise ServerNotFoundError(f"Unknown provider: {provider_id}")
@@ -315,15 +317,20 @@ class SpeedtestOrchestrator:
         all_configured = self._configured(provider_id, enabled_only=False)
         has_persisted_records = bool(all_configured)
         has_public_records = any(server.source == "public" for server in all_configured)
+        if (
+            provider_id == "ndt7" and not refresh_for_run
+            and not self.settings.auto_refresh and not has_persisted_records
+        ):
+            return [], ["No saved M-Lab targets; refresh the catalog before selecting a target"]
         stale = (
             self.settings.auto_refresh
             and time.time() - self.settings.last_refresh
             >= self.settings.refresh_interval * 60
         )
-        if configured and not (has_public_records and stale):
+        if configured and not ((has_public_records and stale) or refresh_for_run):
             return self._deduplicate(configured), warnings
         if has_persisted_records:
-            if has_public_records and stale:
+            if (has_public_records and stale) or refresh_for_run:
                 pass
             else:
                 return [], [f"All configured {provider_id} servers are disabled"]
@@ -337,20 +344,37 @@ class SpeedtestOrchestrator:
             ]
             if discovered_count and not discovered:
                 warnings.append(f"{provider_id} returned no valid public targets")
+            elif refresh_for_run and len(discovered) < discovered_count:
+                warnings.append(
+                    f"M-Lab Locate omitted {discovered_count - len(discovered)} invalid target(s)"
+                )
+            elif refresh_for_run and not discovered:
+                warnings.append("M-Lab Locate returned no current measurement targets")
             disabled_keys = {server.key for server in all_configured if not server.enabled}
             refreshed = [
                 server
                 for server in discovered
                 if server.key not in disabled_keys
             ]
+            if refresh_for_run:
+                saved_by_key = {
+                    server.key: server for server in all_configured if server.source == "public"
+                }
+                for server in refreshed:
+                    previous = saved_by_key.get(server.key)
+                    if previous is not None:
+                        server.uuid = previous.uuid
             custom = [
                 server for server in all_configured
-                if server.source == "custom" and server.enabled
+                if (
+                    not refresh_for_run and server.source == "custom"
+                    and server.enabled and server.available
+                )
             ]
             return self._deduplicate(custom + refreshed), warnings
         except SpeedtestError as exc:
             warnings.append(str(exc))
-            return self._deduplicate(configured), warnings
+            return ([] if refresh_for_run else self._deduplicate(configured)), warnings
 
     @staticmethod
     def _clean_public_text(value, maximum: int) -> str:
@@ -451,17 +475,20 @@ class SpeedtestOrchestrator:
             "source": "public",
         }
 
-    def _candidate_servers(self, provider_id: str) -> List[Server]:
-        servers, _ = self.servers_for_provider(provider_id)
+    def _candidate_servers(self, provider_id: str, warnings=None) -> List[Server]:
+        fresh_ndt7 = provider_id == "ndt7" and self.settings.providers.get(provider_id, False)
+        servers, messages = self.servers_for_provider(provider_id, refresh_for_run=fresh_ndt7)
+        if fresh_ndt7 and warnings is not None:
+            warnings.extend(messages)
         custom = [server for server in servers if server.source == "custom"]
         public = [server for server in servers if server.source != "custom"]
         ordered = custom + public
         return ordered[: self.settings.max_candidates]
 
-    def candidates(self, requested: str) -> List[Tuple[str, Server]]:
+    def candidates(self, requested: str, warnings=None) -> List[Tuple[str, Server]]:
         candidates = []
         for provider_id in self.provider_ids(requested):
-            for server in self._candidate_servers(provider_id):
+            for server in self._candidate_servers(provider_id, warnings):
                 candidates.append((provider_id, server))
         return candidates
 
@@ -787,7 +814,12 @@ class SpeedtestOrchestrator:
         )
 
     def select_best(self, requested: str = "auto") -> Tuple[Server, Dict, List[ProbeResult]]:
-        candidates = self.candidates(requested)
+        warnings = []
+        candidates = self.candidates(requested, warnings)
+        if not candidates and warnings:
+            raise ProviderUnavailableError(
+                "No enabled servers are available for automatic selection: " + "; ".join(warnings)
+            )
         probes = self.probe_candidates(candidates)
         ranked = self._rank_probes(probes)
         chosen = next((probe for probe in ranked if probe.succeeded), None)
@@ -825,7 +857,10 @@ class SpeedtestOrchestrator:
                 "adaptive": "adaptive-provider-ranking",
                 "latency": "lowest-live-latency",
             }[self.settings.selection_mode]
-            return chosen.server, self._selection_payload(chosen, ranked, method), ranked
+            selection = self._selection_payload(chosen, ranked, method)
+            if warnings:
+                selection["warnings"] = warnings
+            return chosen.server, selection, ranked
 
         # Legacy speedtest-cli cannot expose endpoint hosts for a preflight. It remains
         # a deliberate last resort because it performs its own server selection.
@@ -838,7 +873,7 @@ class SpeedtestOrchestrator:
             None,
         )
         if legacy_candidate is None:
-            details = "; ".join(probe.error for probe in probes if probe.error)
+            details = "; ".join([probe.error for probe in probes if probe.error] + warnings)
             raise ProviderUnavailableError(
                 "No speedtest server passed the latency preflight"
                 + (f": {details}" if details else "")
@@ -852,6 +887,8 @@ class SpeedtestOrchestrator:
             )
         )
         selection = self._selection_payload(fallback, ranked, "provider-fallback")
+        if warnings:
+            selection["warnings"] = warnings
         return fallback.server, selection, ranked
 
     def _explicit_server(self, provider_id: str, server_key: str) -> Server:
@@ -908,6 +945,7 @@ class SpeedtestOrchestrator:
                 for server in self.settings.servers
                 if (
                     server.enabled
+                    and server.available
                     and self.settings.providers.get(server.provider, False)
                     and server.uuid == server_key
                 )
@@ -1027,6 +1065,7 @@ class SpeedtestOrchestrator:
                     result.setdefault("network", {})["route"] = route
                 selection["fallbackErrors"] = failures
                 result["selection"] = selection
+                result.setdefault("warnings", []).extend(selection.get("warnings", []))
                 if self.progress is not None:
                     result["samples"] = self.progress.samples()
                     self.progress.complete(result)

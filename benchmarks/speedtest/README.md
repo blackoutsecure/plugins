@@ -255,10 +255,10 @@ ls benchmarks/speedtest/work/pkg/
 ```
 
 Install the exact package produced by the build as root. For example, if the
-file is named `os-speedtest-devel-1.0_62.pkg`:
+file is named `os-speedtest-devel-1.0_63.pkg`:
 
 ```sh
-pkg add ./benchmarks/speedtest/work/pkg/os-speedtest-devel-1.0_62.pkg
+pkg add ./benchmarks/speedtest/work/pkg/os-speedtest-devel-1.0_63.pkg
 ```
 
 Use the actual filename and version from your build. The package can be named
@@ -371,9 +371,28 @@ sortable columns, and **Included** control to organize the list.
 
 ![Server and endpoint catalog filtered to public Cloudflare entries](screenshots/servers-endpoints.png)
 
-**Available** means a public target was present in the latest catalog; it is
-not a guarantee that the server is reachable. Disabled providers and excluded
-or unavailable targets are not eligible for normal automatic selection.
+For public targets, **Present** means the target was returned by that provider's
+last successful catalog check. **Not returned** means it was absent from that
+response; it does not prove that the target is offline. Custom targets show
+**Configured** and still require a successful connection. Inclusion is a
+separate operator choice, and disabled providers or excluded targets are not
+eligible for normal automatic selection.
+
+[M-Lab Locate](https://github.com/m-lab/locate/blob/main/USAGE.md#locate-servers-near-the-client)
+returns up to four recommendations per check, and its choices can change.
+Older targets remain saved to preserve inclusion choices, so a provider may
+show, for example, four selectable saved targets out of eight saved records.
+Automatic M-Lab measurements request current recommendations again, even if
+automatic catalog checks are off. They respect saved exclusions and use the
+short-lived URLs in memory; no access tokens are saved in the catalog.
+Specific targets can disappear from a new response, in which case refresh the
+catalog and choose another target. If no saved M-Lab targets are selectable,
+refresh the catalog or check their inclusion before starting from the UI.
+
+iperf3 has no public catalog. `0 of 0` means no operator-managed server is
+configured, even if the iperf3 client is enabled. Add a custom server before
+running an iperf3 test.
+
 Manual catalog refresh can discover disabled providers when their client and
 consent requirements permit it. Refreshing preserves inclusion choices and
 custom targets. **Last catalog update (any provider)** is a shared timestamp:
@@ -418,7 +437,30 @@ are not accepted. Invalid entries are highlighted before saving or applying.
 Scheduled runs use the configured automatic selection policy. Check the
 OPNsense cron configuration and **System > Log Files > Speedtest** to confirm
 that scheduled runs are occurring. Consider provider data policies and
-bandwidth usage before scheduling frequent tests.
+bandwidth usage before scheduling frequent tests. The scheduled command checks
+whether scheduling is enabled before each measurement, so disabling or
+resetting the schedule stops any remaining measurements in a batch.
+
+### Factory reset
+
+In **Settings > About**, **Reset Speedtest settings** restores the package's
+new-install defaults after confirmation. It removes saved provider agreements,
+custom and cached targets, and all Speedtest scheduling and shaping settings,
+and removes the Speedtest-owned cron jobs. LibreSpeed is the default provider
+with Adaptive selection; Cloudflare, LibreSpeed, and iperf3 are enabled, while
+Ookla and M-Lab are disabled and require agreement to enable. Scheduling and
+automatic shaping are off. Automatic catalog checks are on and may contact
+Cloudflare and LibreSpeed after the page reloads. Independently created cron
+jobs are not removed.
+
+The reset preserves measurement and shaper history, existing firewall shaper
+rules and pipes, interface MSS settings, and installed clients. OPNsense
+configuration backups are also retained. Reset requires write access to both
+Speedtest and its separate Traffic shaper privilege; active tests, catalog
+checks, shaper operations, and settings updates must finish first. If cron
+cannot restart, the page reports that settings were reset but old scheduled
+tasks may still run; restart cron with `configctl cron restart`, or reload and
+retry the reset.
 
 ### Traffic shaping
 
@@ -473,7 +515,12 @@ raw saved data when available. Raw records can contain IP addresses and route
 information. Times are displayed in the browser's local time zone.
 Provider warnings are listed individually in measurement details and saved
 results. Target checks group endpoints and their available latency, jitter,
-sample counts, and adaptive-selection metrics by provider.
+sample counts, and adaptive-selection metrics by provider. Saved network
+details use labeled fields for available transfer sizes, durations, protocols,
+and provider-specific measurements; additional fields and the original record
+remain available in the inspector. Transfer sizes use decimal units.
+Cloudflare edge-trace details describe a separate request and may differ from
+the measurement transfers.
 
 Client location and ISP / network appear beside the external IP only when the
 provider supplies them. Locations are estimates, not the test server's
@@ -551,8 +598,10 @@ target, and a failed transfer may be retried against another target.
   discovery, client, and consent requirements are met. Automatic checks are
   enabled by default and can run when the Speedtest page opens, even before a
   test. To avoid future automatic checks, turn off **Auto-check public target
-  catalogs** in **Settings > Behavior**. Avoid manually
-  refreshing or discovering that provider as well.
+  catalogs** in **Settings > Behavior**. Automatic tests of an enabled M-Lab
+  provider still contact Locate for current targets. To avoid contacting a
+  provider, turn off automatic catalog checks, disable it, and avoid manual
+  discovery.
 
 M-Lab's published data cannot be recalled by clearing local history or
 disabling the provider. Consult each provider's policy for its retention,
@@ -587,6 +636,7 @@ example:
 | `service/results/1000`, `service/showrecent`, `download/csv` | Read or export results. |
 | `settings/toggle_provider/<provider>/<0-or-1>` | Change provider enablement; each off-to-on transition requires `acceptConsent=1` in the POST. |
 | `settings/reset_provider_url/<provider>` | Restore the official Cloudflare, LibreSpeed, or NDT7 URL without changing other settings. |
+| `settings/factory_reset` | Restore package defaults with `confirm=1`; requires write access and both Speedtest and Traffic shaper privileges. |
 | `service/installprovider/<provider>`, `service/removeprovider/<provider>` | Request installation or cleanup of an optional provider client. |
 | `settings/search_server`, `settings/refresh_servers/all/0` | Search the saved target catalog or refresh public targets. |
 | `settings/add_server`, `settings/set_server/<uuid>`, `settings/del_server/<uuid>` | Manage custom targets. |

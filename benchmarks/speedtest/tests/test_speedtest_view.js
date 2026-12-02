@@ -55,6 +55,8 @@ function openView(reducedMotion = false) {
     const dialogs = [];
     let frameId = 0;
     let timeoutId = 0;
+    let reloads = 0;
+    const removedEvents = [];
     const makeNode = (tag) => {
         const node = {
             tag,
@@ -162,7 +164,7 @@ function openView(reducedMotion = false) {
         };
         for (const method of [
             'css', 'removeClass', 'toggleClass',
-            'addClass', 'each', 'ready', 'tab', 'bootgrid'
+            'addClass', 'each', 'ready', 'tab', 'bootgrid', 'selectpicker'
         ]) {
             node[method] = () => node;
         }
@@ -190,7 +192,11 @@ function openView(reducedMotion = false) {
                 };
             }
         },
-        window: {matchMedia: () => ({matches: reducedMotion})},
+        window: {
+            matchMedia: () => ({matches: reducedMotion}),
+            removeEventListener(event) { removedEvents.push(event); },
+            location: {reload() { ++reloads; }}
+        },
         performance: {now: () => 0},
         setTimeout(callback, delay) {
             const id = ++timeoutId;
@@ -225,7 +231,19 @@ function openView(reducedMotion = false) {
         },
         BootstrapDialog: {
             TYPE_WARNING: 'warning',
+            TYPE_DANGER: 'danger',
+            TYPE_INFO: 'info',
+            confirm(config) {
+                dialogs.push(config);
+                return config;
+            },
             show(config) {
+                config.close = () => {
+                    if (!config.closed) {
+                        config.closed = true;
+                        if (config.onhidden) config.onhidden(config);
+                    }
+                };
                 dialogs.push(config);
                 return config;
             }
@@ -250,6 +268,8 @@ function openView(reducedMotion = false) {
         formSaves,
         dialog: () => dialogs.at(-1),
         dialogCount: () => dialogs.length,
+        reloadCount: () => reloads,
+        removedEvents,
         frame(time) {
             const scheduled = [...frames.values()];
             frames.clear();
@@ -306,6 +326,17 @@ function setReadyTargets(view, providers, servers) {
         speedtestServers = ${JSON.stringify(servers)};
         speedtestProviderLoadState = 'ready';
         speedtestServerLoadState = 'ready';`);
+}
+
+function historyNetworkDetails(view) {
+    const fields = view.run(`$('#speedtest-result-fields').children[0]`);
+    const index = fields.findIndex(field => field.tag === 'dt' && /Network details/.test(field.value));
+    return index < 0 ? null : fields[index + 1].children[0];
+}
+
+function historyNetworkValue(list, label) {
+    const index = list.children.findIndex(field => field.tag === 'dt' && label.test(field.value));
+    return index < 0 ? undefined : list.children[index + 1].value;
 }
 
 test('waiting and invalid samples do not move a meter or show a zero reading', () => {
@@ -436,6 +467,24 @@ test('an enabled iperf3 client requires at least one selectable server to start'
     assert.equal(view.visible('#speedtest-error'), false);
     view.run('speedtestRun("auto", "auto");');
     assert.ok(view.request('/api/speedtest/service/run/auto/auto'));
+});
+
+test('M-Lab readiness asks for a catalog refresh when no saved targets are selectable', () => {
+    const view = openView();
+    const mlab = {id:'ndt7', enabled:true, available:true};
+    setReadyTargets(view, [mlab], []);
+    view.run('speedtestSyncRunControls();');
+    assert.equal(view.run(`$('#reportAct').prop('disabled')`), true);
+    assert.match(view.text('#speedtest-error'), /Refresh the M-Lab catalog/);
+    assert.equal(view.request('/api/speedtest/service/run/auto/auto'), undefined);
+
+    setReadyTargets(view, [mlab, {id:'cloudflare', enabled:true, available:true}], [
+        {provider:'cloudflare', serverId:'edge', enabled:true, available:true}
+    ]);
+    view.run(`$('#speedtest-provider').val('ndt7'); speedtestSyncRunControls();`);
+    assert.equal(view.run(`$('#reportAct').prop('disabled')`), false);
+    assert.equal(view.run(`$('#reportSpecificAct').prop('disabled')`), true);
+    assert.match(view.text('#speedtest-specific-readiness'), /Refresh its catalog/);
 });
 
 test('specific runs require a target for the selected provider', () => {
@@ -872,15 +921,264 @@ test('saved results retain client metadata and show download retransmission sepa
     assert.equal(valueFor(/ISP \/ network/), 'Example ISP, US');
     assert.equal(valueFor(/Client time zone/), 'America/New_York');
     assert.equal(valueFor(/Download TCP retransmission/), '<0.01%');
-    assert.deepEqual(JSON.parse(valueFor(/Network details/)), {
-        protocol:'NDT7', retransmissionPercent:{upload:1.5}
-    });
+    const network = historyNetworkDetails(view).children[0];
+    assert.equal(historyNetworkValue(network, /Protocol/), 'NDT7');
+    assert.equal(historyNetworkValue(network, /Upload TCP retransmission/), '1.50%');
+    assert.equal(historyNetworkValue(network, /Download TCP retransmission/), undefined);
 
     view.run(`speedtestShowResultDetail(${JSON.stringify(makeRow({client:{}, network:{}}))});`);
     fields = view.run(`$('#speedtest-result-fields').children[0]`);
     for (const label of [/Client location/, /ISP \/ network/, /Client time zone/, /Download TCP retransmission/]) {
         assert.equal(valueFor(label), undefined);
     }
+});
+
+test('history formats Ookla transfer data, duration, and result ID without duplicate loss', () => {
+    const view = openView();
+    const network = {
+        protocol:'native-cli', packetLoss:0, downloadBytes:1234567890, downloadElapsed:8246,
+        uploadBytes:0, uploadElapsed:10504, resultId:'example-result-id'
+    };
+    const row = [
+        '2026-01-01T00:00:00Z', '', '1', 'Example', '', '100', '20', '5',
+        '', 'ookla', '0', '', '', JSON.stringify({network}), '0', 'provider'
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const details = historyNetworkDetails(view);
+    const facts = details.children[0];
+    assert.equal(historyNetworkValue(facts, /Measurement engine/), "{{ lang._('Native CLI') }}");
+    assert.equal(historyNetworkValue(facts, /Download transferred/), '1.23 GB (1,234,567,890 B)');
+    assert.equal(historyNetworkValue(facts, /Download duration/), '8.246 s');
+    assert.equal(historyNetworkValue(facts, /Upload transferred/), '0 B');
+    assert.equal(historyNetworkValue(facts, /Upload duration/), '10.504 s');
+    assert.equal(historyNetworkValue(facts, /Result ID/), 'example-result-id');
+    assert.equal(historyNetworkValue(facts, /packet loss/i), undefined);
+    assert.equal(details.children.length, 1);
+    const raw = JSON.parse(view.text('#speedtest-result-raw'));
+    assert.deepEqual(raw.details.network, network);
+});
+
+test('history formats legacy transfer counters and recovers provider packet loss', () => {
+    const view = openView();
+    const row = [
+        '2026-01-01T00:00:00Z', '', '1', 'Example', '', '100', '20', '5',
+        '', 'ookla', '', '', '', JSON.stringify({
+            network:{protocol:'native-cli', bytesReceived:12500, bytesSent:500, packetLoss:0.005}
+        }), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const facts = historyNetworkDetails(view).children[0];
+    assert.equal(historyNetworkValue(facts, /Download transferred/), '12.5 kB (12,500 B)');
+    assert.equal(historyNetworkValue(facts, /Upload transferred/), '500 B');
+    assert.equal(historyNetworkValue(facts, /duration/i), undefined);
+    assert.equal(historyNetworkValue(facts, /packet loss/i), undefined);
+    const fields = view.run(`$('#speedtest-result-fields').children[0]`);
+    const index = fields.findIndex(field => field.tag === 'dt' && /Packet loss/.test(field.value));
+    assert.equal(fields[index + 1].children[0].value, '<0.01%');
+});
+
+test('history presents iperf directional metrics and retains unknown data safely', () => {
+    const view = openView();
+    const network = {
+        protocol:'UDP', streams:1, durationSeconds:8, offeredBandwidthMbps:100,
+        download:{retransmits:null, jitterMs:0, lostPercent:0},
+        upload:{retransmits:0, jitterMs:3.75, lostPercent:0.1},
+        customData:{
+            featureEnabled:false, note:'<img src=x onerror=alert(1)>',
+            '<script>bad</script>':'literal value'
+        }
+    };
+    const row = [
+        '2026-01-01T00:00:00Z', '', '1', 'Example', '', '100', '20', '5',
+        '', 'iperf3', '', '', '', JSON.stringify({network}), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const details = historyNetworkDetails(view);
+    const facts = details.children[0];
+    assert.equal(historyNetworkValue(facts, /Protocol/), 'UDP');
+    assert.equal(historyNetworkValue(facts, /Streams/), '1');
+    assert.equal(historyNetworkValue(facts, /Configured duration per direction/), '8 s');
+    assert.equal(historyNetworkValue(facts, /Offered bandwidth/), '100 Mbps');
+    assert.equal(historyNetworkValue(facts, /Download jitter/), '0.00 ms');
+    assert.equal(historyNetworkValue(facts, /Download packet loss/), '0.00%');
+    assert.equal(historyNetworkValue(facts, /Upload retransmissions/), '0');
+    assert.equal(historyNetworkValue(facts, /Upload jitter/), '3.75 ms');
+    assert.equal(historyNetworkValue(facts, /Upload packet loss/), '0.10%');
+    const extra = details.children[1];
+    assert.equal(extra.tag, 'details');
+    assert.match(extra.children[0].value, /Additional recorded network data/);
+    assert.equal(historyNetworkValue(extra.children[1], /Custom Data \/ Feature Enabled/), "{{ lang._('No') }}");
+    assert.equal(historyNetworkValue(extra.children[1], /Custom Data \/ Note/), network.customData.note);
+    const note = extra.children[1].children.find(field => field.value === network.customData.note);
+    assert.equal(note.children.length, 0);
+    const unsafeLabel = extra.children[1].children.find(field => field.value.includes('<script>bad</script>'));
+    assert.equal(unsafeLabel.tag, 'dt');
+    assert.equal(unsafeLabel.children.length, 0);
+    assert.deepEqual(JSON.parse(view.text('#speedtest-result-raw')).details.network, network);
+});
+
+test('LibreSpeed history formats the recorded HTTP protocol and transfer engine', () => {
+    const view = openView();
+    const network = {protocol:'HTTP', transferEngine:'standard-library'};
+    const row = [
+        '2026-01-01T00:00:00Z', '', '1', 'Example', '', '100', '20', '5',
+        '', 'librespeed', '', '', '', JSON.stringify({network}), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const details = historyNetworkDetails(view);
+    const facts = details.children[0];
+    assert.equal(historyNetworkValue(facts, /Protocol/), 'HTTP');
+    assert.match(historyNetworkValue(facts, /Transfer engine/), /Built-in HTTP client/);
+    assert.equal(details.children.length, 1);
+    assert.deepEqual(JSON.parse(view.text('#speedtest-result-raw')).details.network, network);
+});
+
+test('history parses Cloudflare trace fields without repeating client information', () => {
+    const view = openView();
+    const client = {ip:'192.0.2.10', loc:'US'};
+    const network = {
+        protocol:'HTTP', transferEngine:'standard-library',
+        edge:{
+            ip:'192.0.2.10', loc:'US', colo:'EXM', h:'speed.example.test',
+            http:'http/1.1', tls:'TLSv1.3', kex:'example-kex', sni:'plaintext',
+            visit_scheme:'https', warp:'off', gateway:'off', rbi:'off',
+            ts:'1767225600.125', uag:'Example-Speedtest/1.0',
+            fl:'example-trace', sliver:'example-slice'
+        }
+    };
+    const row = [
+        '2026-01-01T00:00:00Z', '192.0.2.10', 'edge', 'Example', '', '100', '20', '5',
+        '', 'cloudflare', '', '', '', JSON.stringify({client, network}), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const details = historyNetworkDetails(view);
+    const facts = details.children[0];
+    assert.equal(historyNetworkValue(facts, /Protocol/), 'HTTP');
+    assert.match(historyNetworkValue(facts, /Transfer engine/), /Built-in HTTP client/);
+    const trace = details.children[1];
+    assert.equal(trace.tag, 'section');
+    assert.match(trace.children[0].value, /Cloudflare edge trace/);
+    assert.match(trace.children[1].value, /separate trace request/);
+    const traceFacts = trace.children[2];
+    assert.equal(historyNetworkValue(traceFacts, /Data center/), 'EXM');
+    assert.equal(historyNetworkValue(traceFacts, /Requested host/), 'speed.example.test');
+    assert.equal(historyNetworkValue(traceFacts, /HTTP version/), 'http/1.1');
+    assert.equal(historyNetworkValue(traceFacts, /TLS version/), 'TLSv1.3');
+    assert.equal(historyNetworkValue(traceFacts, /TLS key exchange/), 'example-kex');
+    assert.equal(historyNetworkValue(traceFacts, /SNI/), 'plaintext');
+    assert.equal(historyNetworkValue(traceFacts, /Request scheme/), 'HTTPS');
+    assert.match(historyNetworkValue(traceFacts, /WARP/), /Off/);
+    assert.match(historyNetworkValue(traceFacts, /Cloudflare Gateway/), /Off/);
+    assert.match(historyNetworkValue(traceFacts, /Browser isolation/), /Off/);
+    assert.equal(historyNetworkValue(traceFacts, /Trace time/), new Date(1767225600125).toLocaleString());
+    assert.equal(historyNetworkValue(traceFacts, /User agent/), 'Example-Speedtest/1.0');
+    assert.equal(historyNetworkValue(traceFacts, /Client IP|Client country/), undefined);
+    const extra = details.children[2].children[1];
+    assert.equal(historyNetworkValue(extra, /Edge \/ Fl/), 'example-trace');
+    assert.equal(historyNetworkValue(extra, /Edge \/ Sliver/), 'example-slice');
+    assert.equal(historyNetworkValue(extra, /Edge \/ Ip|Edge \/ Loc/), undefined);
+    assert.deepEqual(JSON.parse(view.text('#speedtest-result-raw')).details.network, network);
+});
+
+test('Cloudflare trace preserves distinct addresses and unrecognized values', () => {
+    const view = openView();
+    const network = {
+        edge:{
+            ip:'198.51.100.10', loc:'CA', ts:'not-a-timestamp', warp:'future-mode',
+            gateway:'unknown', rbi:'on', sni:'<img src=x onerror=alert(1)>', kex:['unrecognized']
+        }
+    };
+    const row = [
+        '2026-01-01T00:00:00Z', '192.0.2.10', 'edge', 'Example', '', '100', '20', '5',
+        '', 'cloudflare', '', '', '', JSON.stringify({
+            client:{ip:'192.0.2.10', loc:'US'}, network
+        }), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const details = historyNetworkDetails(view);
+    const trace = details.children[0].children[2];
+    assert.equal(historyNetworkValue(trace, /Client IP/), '198.51.100.10');
+    assert.equal(historyNetworkValue(trace, /Client country/), 'CA');
+    assert.equal(historyNetworkValue(trace, /WARP/), 'future-mode');
+    assert.equal(historyNetworkValue(trace, /Cloudflare Gateway/), 'unknown');
+    assert.match(historyNetworkValue(trace, /Browser isolation/), /On/);
+    assert.equal(historyNetworkValue(trace, /Trace time/), undefined);
+    assert.equal(historyNetworkValue(trace, /SNI/), network.edge.sni);
+    const sni = trace.children.find(field => field.value === network.edge.sni);
+    assert.equal(sni.children.length, 0);
+    const extra = details.children[1].children[1];
+    assert.equal(historyNetworkValue(extra, /Edge \/ Ts/), 'not-a-timestamp');
+    assert.equal(historyNetworkValue(extra, /Edge \/ Kex \/ 0/), 'unrecognized');
+    assert.deepEqual(JSON.parse(view.text('#speedtest-result-raw')).details.network, network);
+});
+
+test('history shows M-Lab measurement identifiers and clears details on the next record', () => {
+    const view = openView();
+    const network = {
+        protocol:'NDT7 over TLS WebSocket / TCP', streams:1,
+        downloadUuid:'example-download', uploadUuid:'example-upload',
+        retransmissionPercent:{download:1.5, upload:null}, publication:'M-Lab CC0'
+    };
+    const row = [
+        '2026-01-01T00:00:00Z', '', '1', 'Example', '', '100', '20', '5',
+        '', 'ndt7', '', '', '', JSON.stringify({network}), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const details = historyNetworkDetails(view);
+    const facts = details.children[0];
+    assert.equal(historyNetworkValue(facts, /Protocol/), 'NDT7 over TLS WebSocket / TCP');
+    assert.equal(historyNetworkValue(facts, /Streams/), '1');
+    assert.equal(historyNetworkValue(facts, /Download measurement ID/), 'example-download');
+    assert.equal(historyNetworkValue(facts, /Upload measurement ID/), 'example-upload');
+    assert.equal(historyNetworkValue(facts, /Publication/), 'M-Lab CC0');
+    assert.equal(historyNetworkValue(facts, /retransmission/i), undefined);
+    assert.equal(details.children.length, 1);
+    const fields = view.run(`$('#speedtest-result-fields').children[0]`);
+    const index = fields.findIndex(field => field.tag === 'dt' && /Download TCP retransmission/.test(field.value));
+    assert.equal(fields[index + 1].children[0].value, '1.50%');
+    assert.deepEqual(JSON.parse(view.text('#speedtest-result-raw')).details.network, network);
+    row[13] = JSON.stringify({network:{}});
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    assert.equal(historyNetworkDetails(view), null);
+});
+
+test('history handles invalid and long unknown network data without inventing measurements', () => {
+    const view = openView();
+    const network = {downloadBytes:-1, uploadBytes:'not a number', extra:'x'.repeat(600)};
+    const row = [
+        '2026-01-01T00:00:00Z', '', '1', 'Example', '', '100', '20', '5',
+        '', 'ookla', '', '', '', JSON.stringify({network}), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    let details = historyNetworkDetails(view);
+    const extra = details.children[0];
+    assert.equal(extra.tag, 'details');
+    assert.equal(historyNetworkValue(extra.children[1], /Download Bytes/), '-1');
+    assert.equal(historyNetworkValue(extra.children[1], /Upload Bytes/), 'not a number');
+    assert.equal(historyNetworkValue(extra.children[1], /^Extra$/).length, 501);
+    assert.match(extra.children[2].value, /Raw saved data/);
+    assert.deepEqual(JSON.parse(view.text('#speedtest-result-raw')).details.network, network);
+
+    row[13] = JSON.stringify({network:['unexpected']});
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    details = historyNetworkDetails(view);
+    assert.match(details.value, /Unrecognized network details/);
+    assert.deepEqual(JSON.parse(view.text('#speedtest-result-raw')).details.network, ['unexpected']);
+});
+
+test('additional history fields are bounded while raw data stays complete', () => {
+    const view = openView();
+    const network = {extra:Object.fromEntries(Array.from({length:60}, (_, index) =>
+        ['field' + index, index]))};
+    const row = [
+        '2026-01-01T00:00:00Z', '', '1', 'Example', '', '100', '20', '5',
+        '', 'ookla', '', '', '', JSON.stringify({network}), '', ''
+    ];
+    view.run(`speedtestShowResultDetail(${JSON.stringify(row)});`);
+    const extra = historyNetworkDetails(view).children[0];
+    assert.equal(extra.children[1].children.length, 100);
+    assert.match(extra.children[2].value, /Raw saved data/);
+    assert.equal(Object.keys(JSON.parse(view.text('#speedtest-result-raw')).details.network.extra).length, 60);
 });
 
 test('NDT7 upload measurement source is displayed and reset safely', () => {
@@ -1238,9 +1536,11 @@ test('history formats recorded routes without duplicating them in network detail
     assert.deepEqual(routeDetails.children.filter(field => field.tag === 'dd').map(field => field.value),
         [route.interface, route.localAddress, route.gateway, route.destination, route.family]);
     const networkIndex = fields.findIndex(field => field.tag === 'dt' && /Network details/.test(field.value));
-    assert.deepEqual(JSON.parse(fields[networkIndex + 1].children[0].value), {
-        protocol:'HTTP', route:{lookup:'additional detail'}
-    });
+    const network = fields[networkIndex + 1].children[0];
+    assert.equal(historyNetworkValue(network.children[0], /Protocol/), 'HTTP');
+    const extra = network.children[1].children[1];
+    assert.equal(historyNetworkValue(extra, /Route \/ Lookup/), 'additional detail');
+    assert.equal(historyNetworkValue(extra, /interface|local address|gateway|destination|family/i), undefined);
 
     view.run(`speedtestShowResultDetail(${JSON.stringify(makeRow({
         network:{route:{}}, selection:{route:{destination:'198.51.100.21'}}
@@ -1753,6 +2053,62 @@ test('provider overview omits status but keeps actionable client errors', () => 
     assert.match(result.row.children[0].children[1].value, /iperf3 package is unavailable/);
     assert.match(result.capabilities.children[1].value, /Packet loss \(UDP\)/);
     assert.doesNotMatch(result.row.children[2].value, /Catalog/);
+});
+
+test('provider and catalog summaries distinguish saved recommendations from iperf setup', () => {
+    const view = openView();
+    const result = view.run(`
+        speedtestProviders = [
+            {id:'ndt7', label:'M-Lab NDT7', enabled:true, available:true,
+                configuredServers:8, publicServers:8, activeServers:4, supportsPublicDiscovery:true},
+            {id:'iperf3', label:'iperf3', enabled:true, available:true,
+                configuredServers:0, publicServers:0, activeServers:0, supportsCustomServers:true}
+        ];
+        speedtestRenderProviderOverview({providers:speedtestProviders});
+        speedtestRenderTargetProviderSummary();
+        ({
+            rows:$('#speedtest-provider-overview-body').children,
+            cards:$('#speedtest-target-provider-summary').children
+        });
+    `);
+    assert.match(result.rows[0].children[2].value, /4 of 8 saved targets selectable/);
+    assert.match(result.rows[0].children[2].children[0].value, /last catalog check/);
+    assert.match(result.rows[1].children[2].value, /No server configured/);
+    assert.match(result.rows[1].children[2].children[0].value, /custom iperf3 server/);
+    assert.match(result.cards[0].children[1].value, /4 of 8 saved targets selectable/);
+    assert.match(result.cards[0].children[2].value, /up to four recommendations/);
+    assert.match(result.cards[0].children[2].value, /does not mean offline/);
+    assert.match(result.cards[1].children[2].value, /operator-managed server/);
+    assert.match(view.run(`speedtestSavedTargetCount({activeServers:1, configuredServers:1})`),
+        /1 of 1 saved target selectable/);
+    view.run(`speedtestProviders[0].activeServers = 0; speedtestRenderTargetProviderSummary();`);
+    const empty = view.run(`$('#speedtest-target-provider-summary').children[0]`);
+    assert.match(empty.children[2].value, /Check inclusion or refresh the catalog/);
+});
+
+test('catalog states describe provider enablement and last discovery without claiming reachability', () => {
+    const view = openView();
+    const values = view.run(`({
+        on: speedtestCatalogProviderState(null, {providerEnabled:'1'}),
+        off: speedtestCatalogProviderState(null, {providerEnabled:'0'}),
+        present: speedtestCatalogState(null, {source:'public', available:'1'}),
+        absent: speedtestCatalogState(null, {source:'public', available:'0'}),
+        custom: speedtestCatalogState(null, {source:'custom', available:'1'}),
+        unavailable: speedtestCatalogState(null, {source:'custom', available:'0'})
+    })`);
+    for (const [key, word] of Object.entries({
+        on:'On', off:'Off', present:'Present', absent:'Not returned',
+        custom:'Configured', unavailable:'Unavailable'
+    })) {
+        assert.match(values[key], new RegExp(word));
+    }
+    const form = fs.readFileSync(path.join(
+        __dirname, '../src/opnsense/mvc/app/controllers/OPNsense/Speedtest/forms/allServer.xml'
+    ), 'utf8');
+    assert.match(form, /<formatter>providerState<\/formatter>/);
+    assert.match(form, /<formatter>catalogState<\/formatter>/);
+    assert.match(template, /providerState: speedtestCatalogProviderState/);
+    assert.match(template, /catalogState: speedtestCatalogState/);
 });
 
 test('provider names lead to settings with capabilities and reference links', () => {
@@ -2612,4 +2968,103 @@ test('a provider toggle synchronizes both controls without resetting other unsav
     assert.equal(view.run(`$('[id="speedtest.iperf3Enabled"]').prop('checked')`), false);
     assert.equal(view.run(`$('[data-speedtest-provider-toggle="iperf3"]').prop('checked')`), false);
     assert.equal(view.run(`$('[id="speedtest.cloudflareBaseUrl"]').val()`), 'unsaved value');
+});
+
+test('factory reset requires confirmation and reloads only after success', () => {
+    const view = openView();
+    const endpoint = '/api/speedtest/settings/factory_reset';
+    view.run('speedtestFactoryReset(); speedtestFactoryReset();');
+    assert.equal(view.dialogCount(), 1);
+    const confirmation = view.dialog();
+    assert.match(confirmation.message, /agreements.*targets.*schedules/);
+    assert.match(confirmation.message, /history.*rules.*MSS.*clients/);
+    assert.match(confirmation.message, /Defaults enable Cloudflare, LibreSpeed, and iperf3/);
+    assert.match(confirmation.message, /catalog checks may contact Cloudflare and LibreSpeed/);
+    assert.equal(confirmation.buttons[1].cssClass, 'btn-danger');
+    assert.equal(view.request(endpoint), undefined);
+    confirmation.buttons[0].action(confirmation);
+    assert.equal(view.request(endpoint), undefined);
+
+    view.run('speedtestFactoryReset();');
+    view.dialog().buttons[1].action(view.dialog());
+    assert.equal(view.request(endpoint).data.confirm, '1');
+    assert.equal(view.run('speedtestFactoryResetActive'), true);
+    view.run('speedtestFactoryReset();');
+    assert.equal(view.requestCount(endpoint), 1);
+    view.request(endpoint).callback({result:'saved'}, 'success');
+    assert.equal(view.reloadCount(), 1);
+    assert.deepEqual(view.removedEvents, ['beforeunload']);
+});
+
+test('factory reset waits for pending operations and rechecks after confirmation', () => {
+    for (const busy of [
+        'speedtestRunRequestActive = true',
+        'speedtestCatalogRefreshes = 1',
+        'speedtestShaperMutations = 1',
+        'speedtestTargetMutations = 1',
+        'speedtestProviderBusy.add("ookla")',
+        'speedtestAutosaveActive = {}',
+        'speedtestAutosaveQueue.set("field", {})',
+        'speedtestAutosaveFields.set("field", {uncertain:true})'
+    ]) {
+        const view = openView();
+        view.run(busy + '; speedtestFactoryReset();');
+        assert.equal(view.dialogCount(), 0, busy);
+        assert.match(view.text('#speedtest-factory-reset-status'), /Wait for tests/);
+    }
+
+    const view = openView();
+    view.run('speedtestFactoryReset();');
+    const confirmation = view.dialog();
+    view.run('speedtestProviderBusy.add("ndt7");');
+    confirmation.buttons[1].action(confirmation);
+    assert.equal(view.request('/api/speedtest/settings/factory_reset'), undefined);
+    assert.match(view.text('#speedtest-factory-reset-status'), /changed while confirming/);
+});
+
+test('catalog checks and shaper mutations block a factory reset while pending', () => {
+    const view = openView();
+    assert.equal(view.run(`speedtestIsShaperMutation({
+        type:'POST', url:'/api/speedtest/shaper/create'
+    })`), true);
+    assert.equal(view.run(`speedtestIsShaperMutation({
+        type:'GET', url:'/api/speedtest/shaper/history'
+    })`), false);
+    view.run('speedtestRefreshServers(false); speedtestFactoryReset();');
+    assert.equal(view.run('speedtestCatalogRefreshes'), 1);
+    assert.equal(view.dialogCount(), 0);
+    view.request('/api/speedtest/settings/refresh_servers/all/0')
+        .callback({status:'unchanged'}, 'success');
+    assert.equal(view.run('speedtestCatalogRefreshes'), 0);
+    view.run('speedtestFactoryReset();');
+    assert.equal(view.dialogCount(), 1);
+});
+
+test('factory reset reports unchanged errors and requires reload for uncertain outcomes', () => {
+    const endpoint = '/api/speedtest/settings/factory_reset';
+    const denied = openView();
+    denied.run('speedtestFactoryReset();');
+    denied.dialog().buttons[1].action(denied.dialog());
+    denied.request(endpoint).callback({
+        result:'error', state:'unchanged', message:'Traffic shaper privilege required.'
+    }, 'success');
+    assert.match(denied.text('#speedtest-factory-reset-status'), /privilege required/);
+    assert.equal(denied.run(`$('#speedtest-factory-reset').prop('disabled')`), false);
+    assert.equal(denied.reloadCount(), 0);
+
+    for (const response of [
+        {payload:{result:'partial'}, status:'success', message:/cron could not be restarted/},
+        {payload:undefined, status:'timeout', message:/could not be confirmed/}
+    ]) {
+        const view = openView();
+        view.run('speedtestFactoryReset();');
+        view.dialog().buttons[1].action(view.dialog());
+        view.request(endpoint).callback(response.payload, response.status);
+        assert.equal(view.run('speedtestFactoryResetNeedsReload'), true);
+        assert.equal(view.run('speedtestSettingsReady'), false);
+        assert.match(view.dialog().message.value, response.message);
+        assert.equal(view.reloadCount(), 0);
+        view.dialog().buttons[0].action();
+        assert.equal(view.reloadCount(), 1);
+    }
 });

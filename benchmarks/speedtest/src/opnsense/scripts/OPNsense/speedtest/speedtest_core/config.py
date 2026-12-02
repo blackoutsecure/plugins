@@ -104,6 +104,7 @@ class Settings:
     ndt7_locate_url: str = DEFAULT_NDT7_LOCATE_URL
     ndt7_consent: bool = False
     ookla_consent: bool = False
+    schedule_enabled: bool = False
     auto_refresh: bool = True
     refresh_interval: int = 1440
     last_refresh: int = 0
@@ -167,6 +168,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     )
     settings.ndt7_consent = parse_boolean(node.findtext("ndt7Consent"), False)
     settings.ookla_consent = parse_boolean(node.findtext("ooklaConsent"), False)
+    settings.schedule_enabled = parse_boolean(node.findtext("./shaper/schedule"), False)
     settings.auto_refresh = parse_boolean(node.findtext("autoRefresh"), True)
     settings.refresh_interval = parse_int(node, "refreshInterval", 1440, 60, 525600)
     settings.last_refresh = parse_int(node, "lastRefresh", 0, 0, 4102444800)

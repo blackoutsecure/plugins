@@ -8,6 +8,7 @@ namespace OPNsense\Base {
         public $saveResult = ['result' => 'saved'];
         public $saveCalls = 0;
         public $parentSetCalls = 0;
+        public $readOnly = false;
 
         public function setAction()
         {
@@ -22,6 +23,18 @@ namespace OPNsense\Base {
 
         protected function invalidateModel()
         {
+        }
+
+        protected function throwReadOnly()
+        {
+            if ($this->readOnly) {
+                throw new UserException('Read-only user');
+            }
+        }
+
+        public function getUserName()
+        {
+            return 'test-user';
         }
 
         protected function validateAndSave($node = null, $prefix = null)
@@ -43,6 +56,8 @@ namespace OPNsense\Core {
         public $locked = false;
         public $locks = 0;
         public $values = [];
+        public $xml = null;
+        public $onLock = null;
 
         public static function getInstance()
         {
@@ -56,6 +71,9 @@ namespace OPNsense\Core {
             }
             $this->locked = true;
             ++$this->locks;
+            if ($this->onLock !== null) {
+                ($this->onLock)($this);
+            }
         }
 
         public function unlock()
@@ -65,7 +83,37 @@ namespace OPNsense\Core {
 
         public function object()
         {
-            return (object)['OPNsense' => (object)['speedtest' => (object)$this->values]];
+            return $this->xml ?? (object)['OPNsense' => (object)['speedtest' => (object)$this->values]];
+        }
+    }
+
+    class ACL
+    {
+        public static $allowed = true;
+        public static $checks = [];
+
+        public function isPageAccessible($username, $url)
+        {
+            self::$checks[] = [$username, $url];
+            return self::$allowed;
+        }
+    }
+
+    class Backend
+    {
+        public static $responses = [];
+        public static $calls = [];
+
+        public function configdRun($command)
+        {
+            self::$calls[] = $command;
+            return array_shift(self::$responses);
+        }
+
+        public function configdpRun($command, $params, $detach = false, $timeout = 120)
+        {
+            self::$calls[] = $command;
+            return array_shift(self::$responses);
         }
     }
 }
@@ -324,5 +372,58 @@ namespace {
     $controller->request->values['acceptConsent'] = '1';
     $controller->runSetHook();
     expect((string)$controller->model->fields['ooklaEnabled'] === '1', 'Agreed Ookla consent did not enable the provider');
+
+    $controller = new \OPNsense\Speedtest\Api\SettingsController();
+    $controller->request = new TestRequest();
+    \OPNsense\Core\Backend::$calls = [];
+    $controller->request->post = false;
+    expect($controller->factoryResetAction()['state'] === 'unchanged', 'Factory reset accepted GET');
+    $controller->request->post = true;
+    $controller->readOnly = true;
+    expect($controller->factoryResetAction()['state'] === 'unchanged', 'Read-only user could reset settings');
+    $controller->readOnly = false;
+    \OPNsense\Core\ACL::$allowed = false;
+    expect($controller->factoryResetAction()['state'] === 'unchanged',
+        'User without shaper access could reset settings');
+    \OPNsense\Core\ACL::$allowed = true;
+    expect($controller->factoryResetAction()['state'] === 'unchanged', 'Unconfirmed reset was accepted');
+    expect(!\OPNsense\Core\Backend::$calls, 'A rejected reset reached configd');
+    expect(
+        end(\OPNsense\Core\ACL::$checks) === ['test-user', '/api/speedtest/shaper/autosave'],
+        'Factory reset checked the wrong shaper privilege'
+    );
+    $controller->request->values['confirm'] = '1';
+    \OPNsense\Core\Backend::$responses = [
+        '{"result":"saved"}',
+        '{"result":"partial","message":"Cron restart failed"}',
+        'not json',
+    ];
+    expect($controller->factoryResetAction()['result'] === 'saved', 'Authorized reset failed');
+    expect($controller->factoryResetAction()['result'] === 'partial', 'Partial reset was hidden');
+    expect($controller->factoryResetAction()['result'] === 'unknown', 'Invalid backend reply was treated as success');
+    expect(
+        \OPNsense\Core\Backend::$calls === array_fill(0, 3, 'speedtest factory-reset'),
+        'Factory reset called the wrong backend action'
+    );
+
+    $controller = new \OPNsense\Speedtest\Api\SettingsController();
+    $controller->request = new TestRequest();
+    $controller->model = new TestModel();
+    $config->xml = new \SimpleXMLElement(
+        '<opnsense><OPNsense><speedtest><ndt7Consent>1</ndt7Consent></speedtest></OPNsense></opnsense>'
+    );
+    $config->onLock = function ($lockedConfig) {
+        unset($lockedConfig->xml->OPNsense->speedtest);
+    };
+    \OPNsense\Core\Backend::$responses = [
+        '{"providers":[{"id":"cloudflare","enabled":true,"supportsPublicDiscovery":true}]}',
+        '{"servers":[{"provider":"cloudflare","name":"edge"}],"providers":["cloudflare"]}',
+    ];
+    $result = $controller->refreshServersAction('all', '0');
+    expect(isset($result['error']) && str_contains($result['error'], 'changed'),
+        'A catalog check started before reset could restore stale targets');
+    expect(!$config->locked && $controller->saveCalls === 0, 'Stale catalog results were saved or left locked');
+    $config->xml = null;
+    $config->onLock = null;
     echo "Provider URL validation, reset, and agreement actions passed\n";
 }

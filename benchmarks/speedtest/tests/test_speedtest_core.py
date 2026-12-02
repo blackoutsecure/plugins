@@ -28,9 +28,10 @@ sys.path.insert(0, str(SCRIPT_ROOT))
 
 import speedtest_core.history as history  # noqa: E402
 import speedtest_core.http as speedtest_http  # noqa: E402
+import opn_speedtest  # noqa: E402
 import scheduled  # noqa: E402
 from speedtest_core.config import Settings, load_settings, normalize_http_url  # noqa: E402
-from speedtest_core.errors import ProviderUnavailableError, SpeedtestError  # noqa: E402
+from speedtest_core.errors import ProviderUnavailableError, ServerNotFoundError, SpeedtestError  # noqa: E402
 from speedtest_core.history import FIELDS, append_result, clear_history, read_log  # noqa: E402
 from speedtest_core.models import PROVIDER_LABELS, ProbeResult, Server, SpeedResult  # noqa: E402
 from speedtest_core.network import measurement_route  # noqa: E402
@@ -75,6 +76,7 @@ class ScheduledMeasurementTests(unittest.TestCase):
         ]
         result = scheduled.run_measurement()
         self.assertEqual(result["error"], "Automatic Speedtest timed out after 360 seconds")
+        self.assertIn("scheduled-run", popen.call_args.args[0])
         self.assertIn("auto", popen.call_args.args[0])
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
         killpg.assert_called_once_with(1234, signal.SIGTERM)
@@ -109,12 +111,130 @@ class ScheduledMeasurementTests(unittest.TestCase):
         self.assertEqual(result["completed"], 0)
         self.assertEqual(result["error"], "offline")
 
+    @mock.patch.object(scheduled.time, "sleep")
+    @mock.patch.object(scheduled, "run_measurement")
+    @mock.patch.object(scheduled, "measurement_count", return_value=3)
+    def test_reset_stops_the_remaining_scheduled_measurements(
+        self, _count, run_measurement, sleep
+    ):
+        run_measurement.side_effect = [
+            {"provider": "librespeed", "download": 100.0, "upload": 20.0},
+            {"status": "disabled"},
+        ]
+        result = scheduled.run()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["attempted"], 1)
+        self.assertEqual(result["completed"], 1)
+        self.assertIn("disabled", result["message"])
+        self.assertEqual(run_measurement.call_count, 2)
+        self.assertEqual(sleep.call_count, 1)
+
+    @mock.patch.object(scheduled, "run_measurement", return_value={"status": "disabled"})
+    @mock.patch.object(scheduled, "measurement_count", return_value=3)
+    def test_disabled_schedule_does_not_run_measurements(self, _count, run_measurement):
+        result = scheduled.run()
+        self.assertEqual(result["status"], "disabled")
+        self.assertEqual(result["attempted"], 0)
+        self.assertEqual(result["completed"], 0)
+        run_measurement.assert_called_once()
+
+    def test_scheduled_command_after_reset_does_not_measure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            path.write_text("<opnsense><OPNsense/></opnsense>", encoding="utf-8")
+            env = dict(os.environ, **{
+                "OPNSENSE_SPEEDTEST_CONFIG": str(path),
+                "OPNSENSE_SPEEDTEST_SCRIPT": str(SCRIPT_ROOT / "opn_speedtest.py"),
+                "OPNSENSE_SPEEDTEST_LOCK": str(Path(directory) / "run.lock"),
+            })
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT_ROOT / "scheduled.py"), "run"],
+                env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["status"], "disabled")
+            self.assertEqual(result["attempted"], 0)
+            self.assertEqual(result["completed"], 0)
+
+    def test_reset_settings_are_loaded_after_the_run_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            path.write_text(
+                "<opnsense><OPNsense><speedtest><defaultProvider>ookla</defaultProvider>"
+                "<shaper><schedule>1</schedule></shaper></speedtest></OPNsense></opnsense>",
+                encoding="utf-8",
+            )
+            env = {
+                "OPNSENSE_SPEEDTEST_CONFIG": str(path),
+                "OPNSENSE_SPEEDTEST_LOCK": str(Path(directory) / "run.lock"),
+            }
+            acquire = opn_speedtest.acquire_run_lock
+
+            def reset_after_lock():
+                descriptor = acquire()
+                path.write_text("<opnsense><OPNsense/></opnsense>", encoding="utf-8")
+                return descriptor
+
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(opn_speedtest, "acquire_run_lock", side_effect=reset_after_lock), \
+                    mock.patch.object(opn_speedtest, "SpeedtestOrchestrator") as orchestrator, \
+                    mock.patch.object(opn_speedtest, "append_result"), \
+                    mock.patch.object(opn_speedtest, "write_log"):
+                orchestrator.return_value.run.return_value = {"provider": "librespeed"}
+                opn_speedtest.run(["opn_speedtest.py", "run", "auto", "auto"])
+                self.assertEqual(orchestrator.call_args.args[0].default_provider, "librespeed")
+
+                path.write_text(
+                    "<opnsense><OPNsense><speedtest><shaper><schedule>1</schedule>"
+                    "</shaper></speedtest></OPNsense></opnsense>",
+                    encoding="utf-8",
+                )
+                orchestrator.reset_mock()
+                result = opn_speedtest.run(["opn_speedtest.py", "scheduled-run", "auto", "auto"])
+                self.assertEqual(result["status"], "disabled")
+                orchestrator.assert_not_called()
+
+    def test_catalog_settings_are_loaded_after_the_catalog_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            path.write_text(
+                "<opnsense><OPNsense><speedtest><ndt7Consent>1</ndt7Consent>"
+                "</speedtest></OPNsense></opnsense>",
+                encoding="utf-8",
+            )
+            env = {
+                "OPNSENSE_SPEEDTEST_CONFIG": str(path),
+                "OPNSENSE_SPEEDTEST_CATALOG_LOCK": str(Path(directory) / "catalog.lock"),
+            }
+            acquire = opn_speedtest.acquire_catalog_lock
+
+            def reset_after_lock():
+                descriptor = acquire()
+                path.write_text("<opnsense><OPNsense/></opnsense>", encoding="utf-8")
+                return descriptor
+
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(opn_speedtest, "acquire_catalog_lock", side_effect=reset_after_lock), \
+                    mock.patch.object(opn_speedtest, "SpeedtestOrchestrator") as orchestrator:
+                opn_speedtest.run(["opn_speedtest.py", "discover", "all"])
+                self.assertFalse(orchestrator.call_args.args[0].ndt7_consent)
+
 
 class InterfaceRenderingTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("php"), "PHP is required for controller tests")
     def test_provider_url_reset_saves_only_the_requested_field(self):
         completed = subprocess.run(
             [shutil.which("php"), str(PLUGIN_ROOT / "tests/test_speedtest_provider_reset.php")],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    @unittest.skipUnless(shutil.which("php"), "PHP is required for factory reset tests")
+    def test_factory_reset_preserves_unrelated_configuration(self):
+        completed = subprocess.run(
+            [shutil.which("php"), str(PLUGIN_ROOT / "tests/test_speedtest_factory_reset.php")],
             capture_output=True,
             text=True,
         )
@@ -503,6 +623,7 @@ class ConfigTests(unittest.TestCase):
             path = Path(directory) / "config.xml"
             for content in (
                 None,
+                "<opnsense><OPNsense/></opnsense>",
                 "<opnsense><OPNsense><speedtest/></OPNsense></opnsense>",
             ):
                 if content is not None:
@@ -512,6 +633,23 @@ class ConfigTests(unittest.TestCase):
                 self.assertEqual(settings.selection_mode, "adaptive")
                 self.assertEqual(model.findtext("./items/defaultProvider/default"), settings.default_provider)
                 self.assertEqual(model.findtext("./items/selectionMode/default"), settings.selection_mode)
+                self.assertEqual(settings.providers, {
+                    "cloudflare": True, "librespeed": True, "ookla": False,
+                    "ndt7": False, "iperf3": True,
+                })
+                for provider, enabled in settings.providers.items():
+                    self.assertEqual(
+                        model.findtext(f"./items/{provider}Enabled/default"),
+                        "1" if enabled else "0",
+                    )
+                self.assertFalse(settings.schedule_enabled)
+                self.assertFalse(settings.ookla_consent)
+                self.assertFalse(settings.ndt7_consent)
+                self.assertTrue(settings.auto_refresh)
+                self.assertEqual(settings.servers, [])
+                for field in ("ooklaConsent", "ndt7Consent", "shaper/schedule", "shaper/enabled"):
+                    self.assertEqual(model.findtext(f"./items/{field}/default"), "0")
+                self.assertEqual(model.findtext("./items/autoRefresh/default"), "1")
             path.write_text(
                 "<opnsense><OPNsense><speedtest><defaultProvider>ookla</defaultProvider>"
                 "<selectionMode>preferred</selectionMode></speedtest></OPNsense></opnsense>",
@@ -789,6 +927,90 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertNotIn("access_token", servers[0].base_url)
         self.assertEqual(servers[0].download_path, "ndt/v7/download")
         self.assertEqual(servers[0].location, "Example City")
+
+    def test_ndt7_reuses_one_fresh_locate_response_for_both_directions(self):
+        adapter = Ndt7Adapter()
+        settings = Settings(ndt7_consent=True)
+        payload = {
+            "results": [{
+                "hostname": "ndt.example.test",
+                "location": {"city": "Example", "country": "US"},
+                "urls": {
+                    "wss:///ndt/v7/download": "wss://ndt.example.test/download?access_token=example-token",
+                    "wss:///ndt/v7/upload": "wss://ndt.example.test/upload?access_token=example-token",
+                },
+            }],
+        }
+        with mock.patch(
+            "speedtest_core.providers.ndt7.fetch_json", return_value=payload
+        ) as fetch:
+            servers = adapter.discover(settings)
+            download = adapter._service_url(settings, "ndt.example.test", "download")
+            upload = adapter._service_url(settings, "ndt.example.test", "upload")
+        self.assertEqual(fetch.call_count, 1)
+        self.assertIn("/download?access_token=example-token", download)
+        self.assertIn("/upload?access_token=example-token", upload)
+        self.assertNotIn("example-token", json.dumps(servers[0].as_dict()))
+        self.assertNotIn(
+            "example-token", json.dumps(SpeedtestOrchestrator.server_to_config(servers[0]))
+        )
+
+    def test_ndt7_refreshes_an_old_snapshot_and_never_switches_a_selected_target(self):
+        adapter = Ndt7Adapter()
+        settings = Settings(ndt7_consent=True)
+        clock = [100.0]
+
+        def payload(host, token):
+            return {"results": [{
+                "hostname": host,
+                "urls": {
+                    "wss:///ndt/v7/download": f"wss://{host}/download?access_token={token}",
+                    "wss:///ndt/v7/upload": f"wss://{host}/upload?access_token={token}",
+                },
+            }]}
+
+        with mock.patch(
+            "speedtest_core.providers.ndt7.fetch_json",
+            side_effect=[payload("ndt.example.test", "first"), payload("ndt.example.test", "fresh")],
+        ) as fetch, mock.patch(
+            "speedtest_core.providers.ndt7.time.monotonic", side_effect=lambda: clock[0]
+        ):
+            adapter.discover(settings)
+            clock[0] = 140.0
+            download = adapter._service_url(settings, "ndt.example.test", "download")
+            upload = adapter._service_url(settings, "ndt.example.test", "upload")
+        self.assertEqual(fetch.call_count, 2)
+        self.assertIn("access_token=fresh", download)
+        self.assertIn("access_token=fresh", upload)
+
+        with mock.patch(
+            "speedtest_core.providers.ndt7.fetch_json",
+            return_value=payload("another.example.test", "another"),
+        ) as fetch:
+            adapter.discover(settings)
+            with self.assertRaisesRegex(ProviderUnavailableError, "refresh the catalog"):
+                adapter._service_url(settings, "ndt.example.test", "download")
+        self.assertEqual(fetch.call_count, 1)
+
+    def test_ndt7_specific_target_uses_one_locate_response_and_checks_consent(self):
+        adapter = Ndt7Adapter()
+        settings = Settings(ndt7_consent=True)
+        payload = {"results": [{
+            "hostname": "ndt.example.test",
+            "urls": {
+                "wss:///ndt/v7/download": "wss://ndt.example.test/download?access_token=example",
+                "wss:///ndt/v7/upload": "wss://ndt.example.test/upload?access_token=example",
+            },
+        }]}
+        with mock.patch(
+            "speedtest_core.providers.ndt7.fetch_json", return_value=payload
+        ) as fetch:
+            adapter._service_url(settings, "ndt.example.test", "download")
+            adapter._service_url(settings, "ndt.example.test", "upload")
+            settings.ndt7_consent = False
+            with self.assertRaisesRegex(ProviderUnavailableError, "consent is required"):
+                adapter._service_url(settings, "ndt.example.test", "upload")
+        self.assertEqual(fetch.call_count, 1)
 
     def test_ndt7_locate_captures_only_ip_based_client_location_headers(self):
         response = mock.MagicMock()
@@ -2597,6 +2819,176 @@ class SelectionTests(unittest.TestCase):
         orchestrator = SpeedtestOrchestrator(settings, {"librespeed": adapter})
         servers = orchestrator.servers_for_provider("librespeed")[0]
         self.assertEqual([server.server_id for server in servers], ["new"])
+
+    def test_ndt7_automatic_selection_uses_current_recommendations_and_inclusion_choices(self):
+        def server(server_id, **kwargs):
+            return Server(
+                provider="ndt7", name="M-Lab", server_id=server_id,
+                host=f"{server_id}.example.test", base_url=f"https://{server_id}.example.test",
+                source="public", **kwargs,
+            )
+
+        old = server("old", uuid="old-uuid")
+        returned = server("returned", uuid="returned-uuid", available=False)
+        excluded = server("excluded", uuid="excluded-uuid", enabled=False, available=False)
+        settings = Settings(
+            providers={"ndt7": True}, ndt7_consent=True, auto_refresh=False,
+            servers=[old, returned, excluded],
+        )
+        adapter = FakeAdapter(
+            "ndt7", {"old": 1, "returned": 5, "excluded": 1, "new": 8}, [],
+            [server("returned"), server("excluded"), server("new")],
+        )
+        orchestrator = SpeedtestOrchestrator(settings, {"ndt7": adapter})
+        with mock.patch.object(adapter, "discover", wraps=adapter.discover) as discover:
+            cached, _ = orchestrator.servers_for_provider("ndt7")
+            self.assertEqual([item.server_id for item in cached], ["old"])
+            discover.assert_not_called()
+            chosen, selection, probes = orchestrator.select_best("auto")
+            discover.assert_called_once()
+        self.assertEqual(chosen.server_id, "returned")
+        self.assertEqual(chosen.uuid, "returned-uuid")
+        self.assertEqual(set(adapter.probed), {"returned", "new"})
+        self.assertEqual({probe.server.server_id for probe in probes}, {"returned", "new"})
+        self.assertEqual(selection["serverUuid"], "returned-uuid")
+        self.assertFalse(returned.available)
+        self.assertFalse(excluded.enabled)
+
+    def test_ndt7_listing_does_not_discover_without_saved_targets_when_auto_check_is_off(self):
+        target = Server(
+            provider="ndt7", name="Current", server_id="current.example.test",
+            host="current.example.test", base_url="https://current.example.test",
+            source="public",
+        )
+        settings = Settings(
+            providers={"ndt7": True}, ndt7_consent=True, auto_refresh=False, servers=[]
+        )
+        adapter = FakeAdapter("ndt7", {"current.example.test": 5}, [], [target])
+        orchestrator = SpeedtestOrchestrator(settings, {"ndt7": adapter})
+        with mock.patch.object(adapter, "discover", wraps=adapter.discover) as discover:
+            self.assertEqual(orchestrator.list_servers("all"), [])
+            discover.assert_not_called()
+            chosen, _, _ = orchestrator.select_best("ndt7")
+            self.assertEqual(chosen.server_id, "current.example.test")
+            discover.assert_called_once()
+
+    def test_ndt7_automatic_run_uses_the_selected_locate_snapshot_without_leaking_tokens(self):
+        adapter = Ndt7Adapter()
+        settings = Settings(
+            providers={"ndt7": True}, ndt7_consent=True, auto_refresh=False,
+            servers=[Server(
+                provider="ndt7", name="Old", server_id="old.example.test",
+                host="old.example.test", base_url="https://old.example.test",
+                uuid="old-uuid", source="public",
+            )],
+        )
+        payload = {"results": [{
+            "hostname": "current.example.test",
+            "urls": {
+                "wss:///ndt/v7/download": "wss://current.example.test/download?access_token=example",
+                "wss:///ndt/v7/upload": "wss://current.example.test/upload?access_token=example",
+            },
+        }]}
+
+        def probe(server, _settings, _progress=None):
+            return ProbeResult(
+                server=server, latency=5, jitter=1, samples=[4, 5, 6], score=5.25
+            )
+
+        def transfer(server, current_settings, direction, _progress=None):
+            url = adapter._service_url(current_settings, server.host, direction)
+            self.assertIn(f"/{direction}?access_token=example", url)
+            return {
+                "mbps": 100 if direction == "download" else 20,
+                "minRtt": 5, "retransmissionPercent": None,
+                "clientIp": "", "serverIp": "", "uuid": "",
+            }
+
+        with mock.patch(
+            "speedtest_core.providers.ndt7.fetch_json", return_value=payload
+        ) as fetch, mock.patch.object(adapter, "probe", side_effect=probe), mock.patch.object(
+            adapter, "_run_direction", side_effect=transfer
+        ), mock.patch("speedtest_core.orchestrator.measurement_route", return_value={}):
+            result = SpeedtestOrchestrator(settings, {"ndt7": adapter}).run("ndt7", "auto")
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(result["serverid"], "current.example.test")
+        self.assertEqual((result["download"], result["upload"]), (100, 20))
+        self.assertNotIn("access_token", json.dumps(result))
+
+    def test_ndt7_lookup_failure_is_reported_when_other_providers_are_used(self):
+        class FailingLocateAdapter(FakeAdapter):
+            def discover(self, settings):
+                raise ProviderUnavailableError("M-Lab Locate is temporarily unavailable")
+
+        cached = Server(
+            provider="ndt7", name="Old", server_id="old", host="old.example.test",
+            base_url="https://old.example.test", source="public",
+        )
+        edge = Server(
+            provider="cloudflare", name="Edge", server_id="edge",
+            base_url="https://edge.example.test", source="custom",
+        )
+        settings = Settings(
+            providers={"ndt7": True, "cloudflare": True}, ndt7_consent=True,
+            auto_refresh=False, servers=[cached, edge],
+        )
+        ndt = FailingLocateAdapter("ndt7", {"old": 1}, [])
+        cloud = FakeAdapter("cloudflare", {"edge": 10}, [])
+        result = SpeedtestOrchestrator(settings, {"ndt7": ndt, "cloudflare": cloud}).run()
+        self.assertEqual(result["provider"], "cloudflare")
+        self.assertEqual(ndt.probed, [])
+        self.assertTrue(any("Locate is temporarily unavailable" in item for item in result["warnings"]))
+        self.assertEqual(result["selection"]["warnings"], result["warnings"])
+
+        settings.providers["cloudflare"] = False
+        with self.assertRaisesRegex(ProviderUnavailableError, "Locate is temporarily unavailable"):
+            SpeedtestOrchestrator(settings, {"ndt7": ndt, "cloudflare": cloud}).run()
+
+    def test_ndt7_automatic_selection_reports_partially_invalid_recommendations(self):
+        valid = Server(
+            provider="ndt7", name="Current", server_id="valid",
+            host="valid.example.test", base_url="https://valid.example.test",
+        )
+        invalid = Server(
+            provider="ndt7", name="Invalid", server_id="invalid", base_url="file:///tmp/target"
+        )
+        settings = Settings(providers={"ndt7": True}, ndt7_consent=True, auto_refresh=False)
+        adapter = FakeAdapter("ndt7", {"valid": 5}, [], [valid, invalid])
+        chosen, selection, _ = SpeedtestOrchestrator(
+            settings, {"ndt7": adapter}
+        ).select_best("ndt7")
+        self.assertEqual(chosen.server_id, "valid")
+        self.assertTrue(any("omitted 1 invalid" in message for message in selection["warnings"]))
+
+    def test_auto_specific_target_rejects_an_unavailable_saved_server(self):
+        target = Server(
+            provider="librespeed", name="Old", server_id="old", uuid="old-uuid",
+            base_url="https://old.example.test", source="public", available=False,
+        )
+        settings = Settings(providers={"librespeed": True}, auto_refresh=False, servers=[target])
+        adapter = FakeAdapter("librespeed", {"old": 1}, [])
+        with self.assertRaises(ServerNotFoundError):
+            SpeedtestOrchestrator(settings, {"librespeed": adapter}).run("auto", "old-uuid")
+        self.assertEqual(adapter.probed, [])
+
+    def test_stale_catalog_refresh_does_not_restore_an_unavailable_custom_target(self):
+        custom = Server(
+            provider="librespeed", name="Unavailable custom", server_id="custom",
+            base_url="https://custom.example.test", source="custom", available=False,
+        )
+        public = Server(
+            provider="librespeed", name="Public", server_id="public",
+            base_url="https://public.example.test", source="public",
+        )
+        settings = Settings(
+            providers={"librespeed": True}, auto_refresh=True, last_refresh=0,
+            servers=[custom, public],
+        )
+        adapter = FakeAdapter("librespeed", {}, [], [public])
+        servers, _ = SpeedtestOrchestrator(
+            settings, {"librespeed": adapter}
+        ).servers_for_provider("librespeed")
+        self.assertEqual([server.server_id for server in servers], ["public"])
 
     def test_unavailable_public_target_is_not_selectable(self):
         target = Server(

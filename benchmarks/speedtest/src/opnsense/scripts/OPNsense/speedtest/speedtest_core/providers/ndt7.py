@@ -25,6 +25,8 @@ from ..websocket import WebSocket, WebSocketClosed, WebSocketError
 NDT7_SUBPROTOCOL = "net.measurementlab.ndt.v7"
 NDT7_DURATION = 10.0
 NDT7_HARD_TIMEOUT = 13.0
+NDT7_LOCATE_TOKEN_LIFETIME = 60.0
+NDT7_LOCATE_TOKEN_MARGIN = 5.0
 
 
 class Ndt7Adapter(ProviderAdapter):
@@ -52,6 +54,9 @@ class Ndt7Adapter(ProviderAdapter):
             "provider contract and therefore requires explicit operator consent."
         ),
     }
+
+    def __init__(self):
+        self._locate_snapshot = None
 
     def status(self, settings: Settings) -> Dict:
         consented = settings.ndt7_consent
@@ -101,13 +106,29 @@ class Ndt7Adapter(ProviderAdapter):
             raise ProviderUnavailableError("M-Lab Locate returned invalid target data")
         return records
 
+    def _refresh_locate(self, settings: Settings):
+        headers = {
+            "X-Locate-Clientlatlon": "",
+            "X-Locate-Clientlatlon-Method": "",
+        }
+        requested_at = time.monotonic()
+        records = self._locate_records(settings, headers)
+        self._locate_snapshot = {
+            "url": settings.ndt7_locate_url,
+            "requestedAt": requested_at,
+            "headers": headers,
+            "records": records,
+        }
+        return self._locate_snapshot
+
     def discover(self, settings: Settings) -> List[Server]:
         servers = []
-        for record in self._locate_records(settings):
+        for record in self._refresh_locate(settings)["records"]:
             if not isinstance(record, dict):
                 continue
             host = str(record.get("hostname") or "").strip()
-            location = record.get("location") or {}
+            location = record.get("location")
+            location = location if isinstance(location, dict) else {}
             if not host:
                 continue
             servers.append(
@@ -175,10 +196,37 @@ class Ndt7Adapter(ProviderAdapter):
         self, settings: Settings, host: str, direction: str,
         response_headers=None, server_location=None
     ) -> str:
-        for record in self._locate_records(settings, response_headers):
+        if not settings.ndt7_consent:
+            raise ProviderUnavailableError("M-Lab NDT7 consent is required")
+        # Locate currently issues one-minute tokens; leave time for the connection
+        # and download before deciding whether the same snapshot can be reused.
+        connection_timeout = max(5.0, float(settings.probe_timeout))
+        reserve = connection_timeout + NDT7_LOCATE_TOKEN_MARGIN
+        if direction == "download":
+            reserve += NDT7_HARD_TIMEOUT
+        max_age = NDT7_LOCATE_TOKEN_LIFETIME - reserve
+        snapshot = self._locate_snapshot
+        if (
+            snapshot is None
+            or snapshot["url"] != settings.ndt7_locate_url
+            or time.monotonic() - snapshot["requestedAt"] > max_age
+        ):
+            snapshot = self._refresh_locate(settings)
+        if time.monotonic() - snapshot["requestedAt"] > max_age:
+            raise ProviderUnavailableError(
+                "M-Lab Locate took too long to provide a usable test URL; retry the measurement."
+            )
+        if response_headers is not None:
+            for name in response_headers:
+                response_headers[name] = snapshot["headers"].get(name, "")
+        for record in snapshot["records"]:
+            if not isinstance(record, dict):
+                continue
             if str(record.get("hostname") or "") != host:
                 continue
             urls = record.get("urls") or {}
+            if not isinstance(urls, dict):
+                continue
             url = urls.get(f"wss:///ndt/v7/{direction}") or urls.get(
                 f"ws:///ndt/v7/{direction}"
             )
@@ -191,7 +239,8 @@ class Ndt7Adapter(ProviderAdapter):
                             server_location[key] = value.strip()
                 return str(url)
         raise ProviderUnavailableError(
-            f"M-Lab Locate did not return a fresh {direction} URL for {host}"
+            f"M-Lab Locate did not return a current {direction} URL for the selected target; "
+            "refresh the catalog and choose another target."
         )
 
     @staticmethod

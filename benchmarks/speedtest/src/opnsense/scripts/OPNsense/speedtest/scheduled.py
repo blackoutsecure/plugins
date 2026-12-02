@@ -43,7 +43,7 @@ def measurement_count(config_path: Path = CONFIG) -> int:
 def run_measurement() -> Dict:
     try:
         process = subprocess.Popen(
-            [sys.executable, str(SCRIPT), "run", "auto", "auto"],
+            [sys.executable, str(SCRIPT), "scheduled-run", "auto", "auto"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -79,11 +79,18 @@ def run() -> Dict:
     count = measurement_count()
     results = []
     errors = []
+    attempted = 0
+    stopped = False
     syslog.openlog("speedtest", 0, syslog.LOG_LOCAL4)
     for index in range(count):
         if index:
             time.sleep(PAUSE_SECONDS)
         payload = run_measurement()
+        if payload.get("status") == "disabled":
+            stopped = True
+            syslog.syslog(syslog.LOG_INFO, "scheduled measurements stopped: scheduling is disabled")
+            break
+        attempted += 1
         if payload.get("error"):
             errors.append(payload["error"])
             syslog.syslog(
@@ -100,8 +107,8 @@ def run() -> Dict:
             f"{payload.get('upload', 0)} Mbps up",
         )
     output = {
-        "status": "ok" if results else "error",
-        "attempted": count,
+        "status": "ok" if results else ("error" if attempted else "disabled"),
+        "attempted": attempted,
         "completed": len(results),
         "errors": errors,
         "provider": results[-1].get("provider") if results else "",
@@ -109,7 +116,9 @@ def run() -> Dict:
         "upload": max((float(result.get("upload", 0)) for result in results), default=0),
         "timestamp": int(time.time()),
     }
-    if not results:
+    if stopped:
+        output["message"] = "Scheduling is disabled; remaining measurements were skipped."
+    if not results and attempted:
         output["error"] = errors[-1] if errors else "No scheduled measurement completed"
     return output
 

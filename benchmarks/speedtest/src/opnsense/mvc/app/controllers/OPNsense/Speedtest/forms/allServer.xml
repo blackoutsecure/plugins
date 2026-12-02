@@ -11,20 +11,22 @@
     </field>
     <field>
         <id>server.providerEnabled</id>
-        <label>Provider active</label>
+        <label>Provider enabled</label>
         <type>checkbox</type>
         <grid_view>
             <width>7em</width>
             <type>boolean</type>
+            <formatter>providerState</formatter>
         </grid_view>
     </field>
     <field>
         <id>server.available</id>
-        <label>Available</label>
+        <label>Catalog state</label>
         <type>checkbox</type>
         <grid_view>
-            <width>6em</width>
+            <width>10em</width>
             <type>boolean</type>
+            <formatter>catalogState</formatter>
         </grid_view>
     </field>
     <field>

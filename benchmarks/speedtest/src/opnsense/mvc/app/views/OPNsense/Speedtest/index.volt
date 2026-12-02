@@ -320,6 +320,11 @@
         margin: 0.35rem 0 0.6rem;
         opacity: 0.72;
     }
+    @media (max-width: 480px) {
+        .opn-target-provider-summary {
+            grid-template-columns: 1fr;
+        }
+    }
     .opn-target-filters {
         display: grid;
         grid-template-columns: repeat(4, minmax(10rem, 1fr)) auto;
@@ -909,17 +914,49 @@
     .opn-result-field .opn-result-route-label,
     .opn-result-field .opn-result-route-content,
     .opn-result-field .opn-result-target-label,
-    .opn-result-field .opn-result-target-content {
+    .opn-result-field .opn-result-target-content,
+    .opn-result-field .opn-result-network-label,
+    .opn-result-field .opn-result-network-content {
         grid-column: 1 / -1;
     }
     .opn-result-field dt.opn-result-warning-label,
     .opn-result-field dt.opn-result-route-label,
-    .opn-result-field dt.opn-result-target-label {
+    .opn-result-field dt.opn-result-target-label,
+    .opn-result-field dt.opn-result-network-label {
         opacity: 1;
     }
     .opn-result-field dd {
         margin: 0;
         overflow-wrap: anywhere;
+    }
+    .opn-result-network-content .opn-result-meta {
+        grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    }
+    .opn-result-network-content .opn-result-meta dt {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .opn-network-trace {
+        margin-top: 0.75rem;
+    }
+    .opn-network-trace h5 {
+        margin: 0 0 0.25rem;
+        font-weight: 600;
+    }
+    .opn-network-trace p {
+        margin: 0 0 0.4rem;
+    }
+    .opn-network-extra {
+        margin-top: 0.5rem;
+    }
+    .opn-network-extra summary {
+        cursor: pointer;
+    }
+    .opn-network-extra .opn-result-meta {
+        margin-top: 0.4rem;
+    }
+    .opn-network-extra dd {
+        white-space: pre-wrap;
     }
     .opn-result-raw {
         margin-top: 1rem;
@@ -1011,6 +1048,9 @@
         }
         .opn-result-field {
             grid-template-columns: 8rem minmax(0, 1fr);
+        }
+        .opn-result-network-content .opn-result-meta {
+            grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
         }
         .opn-result-details {
             grid-template-columns: minmax(11rem, 42%) minmax(0, 1fr);
@@ -1775,6 +1815,9 @@
                 <p class="help-block">
                     {{ lang._('Public and custom targets from every provider. Search, filter, sort, and toggle target inclusion without changing provider enablement.') }}
                 </p>
+                <p class="help-block">
+                    {{ lang._('For public targets, Present means returned by the last successful provider check; Not returned does not mean the target is offline. Custom targets are configured by you. Reachability is checked when a test runs.') }}
+                </p>
                 <div class="opn-target-provider-summary" id="speedtest-target-provider-summary"></div>
                 <div class="opn-target-filters" id="speedtest-target-filters">
                     <div>
@@ -1800,13 +1843,13 @@
                         </select>
                     </div>
                     <div>
-                        <label for="speedtest-target-state-filter">{{ lang._('Inclusion / availability') }}</label>
+                        <label for="speedtest-target-state-filter">{{ lang._('Inclusion / catalog state') }}</label>
                         <select class="form-control" id="speedtest-target-state-filter">
                             <option value="all">{{ lang._('Any target state') }}</option>
                             <option value="included">{{ lang._('Included') }}</option>
                             <option value="excluded">{{ lang._('Excluded') }}</option>
-                            <option value="available">{{ lang._('Available') }}</option>
-                            <option value="unavailable">{{ lang._('Unavailable') }}</option>
+                            <option value="available">{{ lang._('Present / configured') }}</option>
+                            <option value="unavailable">{{ lang._('Not returned / unavailable') }}</option>
                             <option value="with-endpoint">{{ lang._('Has endpoint') }}</option>
                             <option value="missing-endpoint">{{ lang._('Missing endpoint') }}</option>
                         </select>
@@ -1862,6 +1905,20 @@ configctl speedtest serverlist</pre>
                         </p>
                     </details>
                 </div>
+            </div>
+            <h2>{{ lang._('Factory reset') }}</h2>
+            <div class="content-box" style="padding:1rem">
+                <p>
+                    {{ lang._('Restore Speedtest settings to their factory defaults, including provider agreements, targets, scheduling, and traffic shaping settings.') }}
+                </p>
+                <p class="help-block">
+                    {{ lang._('Measurement and shaper history, existing firewall rules and pipes, MSS settings, and installed clients are kept. Requires Speedtest and Traffic shaper privileges.') }}
+                </p>
+                <button class="btn btn-danger" id="speedtest-factory-reset" type="button">
+                    {{ lang._('Reset Speedtest settings') }}
+                </button>
+                <div class="alert" id="speedtest-factory-reset-status" role="status" aria-live="polite"
+                     style="display:none; margin-top:1rem"></div>
             </div>
             <h2>{{ lang._('About Speedtest') }}</h2>
             <div class="content-box" style="padding:1rem">
@@ -1943,6 +2000,11 @@ configctl speedtest serverlist</pre>
     let speedtestServerLoadError = '';
     let speedtestRunFailure = '';
     let speedtestTargetMutations = 0;
+    let speedtestShaperMutations = 0;
+    let speedtestCatalogRefreshes = 0;
+    let speedtestFactoryResetConfirming = false;
+    let speedtestFactoryResetActive = false;
+    let speedtestFactoryResetNeedsReload = false;
     const speedtestProviderBusy = new Set();
     const speedtestIntegerGroups = {{ integerLimitsJson }};
     const speedtestScheduleFields = speedtestIntegerGroups.schedule;
@@ -2486,6 +2548,129 @@ configctl speedtest serverlist</pre>
             event.preventDefault();
             event.returnValue = '';
         }
+    }
+
+    function speedtestFactoryResetReady() {
+        return speedtestSettingsReady && !speedtestSettingsMapping &&
+            !speedtestAutosaveActive && !speedtestAutosaveQueue.size &&
+            !Array.from(speedtestAutosaveFields.values()).some(state => state.uncertain) &&
+            !speedtestProviderBusy.size && !speedtestTargetMutations &&
+            !speedtestShaperMutations && !speedtestCatalogRefreshes &&
+            !speedtestRunRequestActive && !speedtestFactoryResetActive &&
+            !speedtestFactoryResetNeedsReload;
+    }
+
+    function speedtestFactoryResetFeedback(message) {
+        $('#speedtest-factory-reset-status')
+            .removeClass('alert-info alert-success alert-warning')
+            .addClass('alert-danger').text(message).show();
+    }
+
+    function speedtestFactoryResetReload() {
+        window.removeEventListener('beforeunload', speedtestAutosaveBeforeUnload);
+        window.location.reload();
+    }
+
+    function speedtestFactoryResetStart() {
+        if (!speedtestFactoryResetReady()) {
+            speedtestFactoryResetFeedback(
+                "{{ lang._('Settings or another operation changed while confirming. Wait for it to finish and try again.') }}"
+            );
+            return;
+        }
+        speedtestFactoryResetActive = true;
+        $('#speedtest-factory-reset').prop('disabled', true);
+        $('#speedtest-factory-reset-status').hide();
+        speedtestSyncRunControls();
+        let outcome = null;
+        const busy = BootstrapDialog.show({
+            title: "{{ lang._('Resetting Speedtest settings') }}",
+            message: "{{ lang._('Please wait while settings and schedules are updated.') }}",
+            type: BootstrapDialog.TYPE_INFO,
+            closable: false,
+            onhidden: function() {
+                if (!outcome) {
+                    return;
+                }
+                const {data, status} = outcome;
+                speedtestFactoryResetActive = false;
+                if (status === 'success' && data?.result === 'saved') {
+                    speedtestFactoryResetReload();
+                    return;
+                }
+                if (data?.result === 'error' && data?.state === 'unchanged') {
+                    $('#speedtest-factory-reset').prop('disabled', false);
+                    speedtestSyncRunControls();
+                    speedtestFactoryResetFeedback(data.message ||
+                        "{{ lang._('Unable to reset settings. Check your privileges and retry.') }}");
+                    return;
+                }
+                speedtestFactoryResetNeedsReload = true;
+                speedtestSettingsReady = false;
+                speedtestSetSettingsFormsDisabled(true);
+                speedtestApplyProviderBusy();
+                speedtestShaperButtons();
+                speedtestSyncRunControls();
+                const message = data?.result === 'partial'
+                    ? "{{ lang._('Settings were reset, but cron could not be restarted. Scheduled tasks may still run. Restart cron, or reload and retry the reset.') }}"
+                    : "{{ lang._('The reset could not be confirmed. Reload and check the settings before retrying.') }}";
+                speedtestFactoryResetFeedback(message);
+                BootstrapDialog.show({
+                    title: "{{ lang._('Reload Speedtest settings') }}",
+                    message: $('<div>').text(message),
+                    type: BootstrapDialog.TYPE_WARNING,
+                    closable: false,
+                    buttons: [{
+                        label: "{{ lang._('Reload settings') }}",
+                        cssClass: 'btn-primary',
+                        action: speedtestFactoryResetReload
+                    }]
+                });
+            }
+        });
+        speedtestAutosaveRequest('/api/speedtest/settings/factory_reset', {confirm:'1'}, function(data, status) {
+            outcome = {data, status};
+            busy.close();
+        });
+    }
+
+    function speedtestFactoryReset() {
+        if (speedtestFactoryResetConfirming || speedtestFactoryResetActive || speedtestFactoryResetNeedsReload) {
+            return;
+        }
+        if (!speedtestFactoryResetReady()) {
+            speedtestFactoryResetFeedback(
+                "{{ lang._('Wait for tests, catalog checks, and settings updates to finish. Retry any unconfirmed saves before resetting.') }}"
+            );
+            return;
+        }
+        speedtestFactoryResetConfirming = true;
+        let confirmed = false;
+        BootstrapDialog.show({
+            title: "{{ lang._('Reset Speedtest settings?') }}",
+            message: "{{ lang._('Remove all Speedtest settings, saved provider agreements, custom and cached targets, and Speedtest-owned schedules? Unsaved edits will be discarded. Measurement and shaper history, existing firewall rules and pipes, MSS settings, and installed clients will remain. Defaults enable Cloudflare, LibreSpeed, and iperf3; automatic catalog checks may contact Cloudflare and LibreSpeed.') }}",
+            type: BootstrapDialog.TYPE_DANGER,
+            closable: false,
+            buttons: [{
+                label: "{{ lang._('Cancel') }}",
+                action: function(dialog) {
+                    dialog.close();
+                }
+            }, {
+                label: "{{ lang._('Reset settings') }}",
+                cssClass: 'btn-danger',
+                action: function(dialog) {
+                    confirmed = true;
+                    dialog.close();
+                }
+            }],
+            onhidden: function() {
+                speedtestFactoryResetConfirming = false;
+                if (confirmed) {
+                    speedtestFactoryResetStart();
+                }
+            }
+        });
     }
 
     function speedtestSetSettingsFormsDisabled(disabled) {
@@ -3374,6 +3559,290 @@ configctl speedtest serverlist</pre>
         return methods[network?.uploadMeasurementSource] || '';
     }
 
+    function speedtestHistoryBytes(value) {
+        if (!speedtestHasReading(value) || !Number.isSafeInteger(Number(value))) {
+            return '';
+        }
+        const bytes = Number(value);
+        const units = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+        let scaled = bytes;
+        let unit = 0;
+        while (scaled >= 1000 && unit < units.length - 1) {
+            scaled /= 1000;
+            unit++;
+        }
+        if (!unit) {
+            return bytes.toLocaleString() + ' B';
+        }
+        return scaled.toLocaleString(undefined, {maximumFractionDigits: 2}) + ' ' + units[unit] +
+            ' (' + bytes.toLocaleString() + ' B)';
+    }
+
+    function speedtestHistoryDuration(value, divisor = 1) {
+        if (!speedtestHasReading(value)) {
+            return '';
+        }
+        const seconds = Number(value) / divisor;
+        return seconds.toLocaleString(undefined, {maximumSignificantDigits: 6}) + ' s';
+    }
+
+    function speedtestHistoryPercent(value, maximum = Infinity) {
+        if (!speedtestHasReading(value) || Number(value) > maximum) {
+            return '';
+        }
+        const number = Number(value);
+        return number > 0 && number < 0.01 ? '<0.01%' : number.toFixed(2) + '%';
+    }
+
+    function speedtestAdditionalNetworkDetails(values) {
+        const fields = $('<dl>').addClass('opn-result-meta');
+        let count = 0;
+        let truncated = false;
+        const visit = function(value, path, depth) {
+            if (value === null || value === undefined || value === '') {
+                return;
+            }
+            if (typeof value === 'object') {
+                if (depth >= 5) {
+                    truncated = true;
+                    return;
+                }
+                for (const [key, child] of Object.entries(value)) {
+                    if (count >= 50) {
+                        truncated = true;
+                        break;
+                    }
+                    visit(child, path.concat(key), depth + 1);
+                }
+                return;
+            }
+            if (count >= 50) {
+                truncated = true;
+                return;
+            }
+            const label = path.map(function(key) {
+                if (key.length > 120) {
+                    truncated = true;
+                }
+                return key.slice(0, 120)
+                    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+                    .replace(/[_-]+/g, ' ')
+                    .replace(/^./, character => character.toLocaleUpperCase());
+            }).join(' / ');
+            let text = typeof value === 'boolean'
+                ? (value ? "{{ lang._('Yes') }}" : "{{ lang._('No') }}")
+                : String(value);
+            if (text.length > 500) {
+                text = text.slice(0, 500) + '\u2026';
+                truncated = true;
+            }
+            fields.append($('<dt>').text(label), $('<dd>').text(text));
+            count++;
+        };
+        Object.entries(values).forEach(function([key, value]) {
+            visit(value, [key], 0);
+        });
+        if (!count && !truncated) {
+            return null;
+        }
+        const details = $('<details>').addClass('opn-network-extra').append(
+            $('<summary>').text("{{ lang._('Additional recorded network data') }}")
+        );
+        if (count) {
+            details.append(fields);
+        }
+        if (truncated) {
+            details.append($('<p>').addClass('help-block')
+                .text("{{ lang._('Some values are omitted here; see Raw saved data for the complete record.') }}"));
+        }
+        return details;
+    }
+
+    function speedtestHistoryNetworkDetails(network, provider, packetLoss, client, clientIp) {
+        if (!network || typeof network !== 'object' || Array.isArray(network)) {
+            return $('<p>').text("{{ lang._('Unrecognized network details; see Raw saved data.') }}");
+        }
+        const remaining = {...network};
+        const facts = [];
+        const traceFacts = [];
+        const take = function(object, key, label, format, destination = facts) {
+            if (!Object.prototype.hasOwnProperty.call(object, key)) {
+                return false;
+            }
+            const value = format(object[key]);
+            if (value === '') {
+                return false;
+            }
+            destination.push([label, value]);
+            delete object[key];
+            return true;
+        };
+        const text = value => speedtestDetailValue(value);
+        const count = value => speedtestHasReading(value) && Number.isSafeInteger(Number(value))
+            ? Number(value).toLocaleString() : '';
+        const rate = value => speedtestHasReading(value)
+            ? Number(value).toLocaleString(undefined, {maximumFractionDigits: 2}) + ' Mbps' : '';
+        if (remaining.protocol === 'native-cli') {
+            take(remaining, 'protocol', "{{ lang._('Measurement engine') }}",
+                () => "{{ lang._('Native CLI') }}");
+        } else {
+            take(remaining, 'protocol', "{{ lang._('Protocol') }}", text);
+        }
+        take(remaining, 'transferEngine', "{{ lang._('Transfer engine') }}", value =>
+            value === 'standard-library' ? "{{ lang._('Built-in HTTP client') }}" : text(value));
+        if (!take(remaining, 'downloadBytes', "{{ lang._('Download transferred') }}", speedtestHistoryBytes)) {
+            take(remaining, 'bytesReceived', "{{ lang._('Download transferred') }}", speedtestHistoryBytes);
+        } else if (speedtestHasReading(remaining.bytesReceived) &&
+            Number(remaining.bytesReceived) === Number(network.downloadBytes)) {
+            delete remaining.bytesReceived;
+        }
+        if (provider === 'ookla') {
+            take(remaining, 'downloadElapsed', "{{ lang._('Download duration') }}",
+                value => speedtestHistoryDuration(value, 1000));
+        }
+        if (!take(remaining, 'uploadBytes', "{{ lang._('Upload transferred') }}", speedtestHistoryBytes)) {
+            take(remaining, 'bytesSent', "{{ lang._('Upload transferred') }}", speedtestHistoryBytes);
+        } else if (speedtestHasReading(remaining.bytesSent) &&
+            Number(remaining.bytesSent) === Number(network.uploadBytes)) {
+            delete remaining.bytesSent;
+        }
+        if (provider === 'ookla') {
+            take(remaining, 'uploadElapsed', "{{ lang._('Upload duration') }}",
+                value => speedtestHistoryDuration(value, 1000));
+        }
+        take(remaining, 'streams', "{{ lang._('Streams') }}", count);
+        if (provider === 'iperf3') {
+            take(remaining, 'durationSeconds', "{{ lang._('Configured duration per direction') }}",
+                speedtestHistoryDuration);
+        }
+        take(remaining, 'offeredBandwidthMbps', "{{ lang._('Offered bandwidth') }}", rate);
+        const providerLoss = speedtestHistoryPercent(remaining.packetLoss, 100);
+        if (providerLoss && providerLoss === packetLoss) {
+            delete remaining.packetLoss;
+        } else {
+            take(remaining, 'packetLoss', "{{ lang._('Provider packet loss') }}",
+                value => speedtestHistoryPercent(value, 100));
+        }
+        if (speedtestUploadMeasurement(network)) {
+            delete remaining.uploadMeasurementSource;
+        }
+        if (remaining.route && typeof remaining.route === 'object' && !Array.isArray(remaining.route)) {
+            const route = {...remaining.route};
+            speedtestRouteFields.forEach(function(field) {
+                if (route[field[0]] == null || typeof route[field[0]] === 'string') {
+                    delete route[field[0]];
+                }
+            });
+            remaining.route = route;
+        }
+        if (remaining.retransmissionPercent && typeof remaining.retransmissionPercent === 'object' &&
+            !Array.isArray(remaining.retransmissionPercent)) {
+            const retransmission = {...remaining.retransmissionPercent};
+            if (speedtestDownloadRetransmission(network)) {
+                delete retransmission.download;
+            }
+            take(retransmission, 'upload', "{{ lang._('Upload TCP retransmission') }}",
+                speedtestHistoryPercent);
+            remaining.retransmissionPercent = retransmission;
+        }
+        [
+            ['download', "{{ lang._('Download retransmissions') }}",
+                "{{ lang._('Download jitter') }}", "{{ lang._('Download packet loss') }}"],
+            ['upload', "{{ lang._('Upload retransmissions') }}",
+                "{{ lang._('Upload jitter') }}", "{{ lang._('Upload packet loss') }}"]
+        ].forEach(function([direction, retransmissions, jitter, loss]) {
+            const source = remaining[direction];
+            if (!source || typeof source !== 'object' || Array.isArray(source)) {
+                return;
+            }
+            const values = {...source};
+            take(values, 'retransmits', retransmissions, count);
+            take(values, 'jitterMs', jitter, value => speedtestHasReading(value)
+                ? Number(value).toFixed(2) + ' ms' : '');
+            take(values, 'lostPercent', loss, value => speedtestHistoryPercent(value, 100));
+            remaining[direction] = values;
+        });
+        if (provider === 'cloudflare' && remaining.edge &&
+            typeof remaining.edge === 'object' && !Array.isArray(remaining.edge)) {
+            const edge = {...remaining.edge};
+            const flag = function(value) {
+                const raw = text(value);
+                return raw.toLowerCase() === 'on' ? "{{ lang._('On') }}" :
+                    raw.toLowerCase() === 'off' ? "{{ lang._('Off') }}" : raw;
+            };
+            const timestamp = function(value) {
+                if (!speedtestHasReading(value)) {
+                    return '';
+                }
+                const date = new Date(Number(value) * 1000);
+                return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+            };
+            take(edge, 'colo', "{{ lang._('Data center') }}", text, traceFacts);
+            take(edge, 'h', "{{ lang._('Requested host') }}", text, traceFacts);
+            take(edge, 'http', "{{ lang._('HTTP version') }}", text, traceFacts);
+            take(edge, 'tls', "{{ lang._('TLS version') }}", text, traceFacts);
+            take(edge, 'kex', "{{ lang._('TLS key exchange') }}", text, traceFacts);
+            take(edge, 'sni', "{{ lang._('SNI') }}", text, traceFacts);
+            take(edge, 'visit_scheme', "{{ lang._('Request scheme') }}", value => {
+                const scheme = text(value);
+                return /^(https?)$/i.test(scheme) ? scheme.toUpperCase() : scheme;
+            }, traceFacts);
+            take(edge, 'warp', "{{ lang._('WARP') }}", flag, traceFacts);
+            take(edge, 'gateway', "{{ lang._('Cloudflare Gateway') }}", flag, traceFacts);
+            take(edge, 'rbi', "{{ lang._('Browser isolation') }}", flag, traceFacts);
+            take(edge, 'ts', "{{ lang._('Trace time') }}", timestamp, traceFacts);
+            take(edge, 'uag', "{{ lang._('User agent') }}", text, traceFacts);
+            if (edge.ip && edge.ip === clientIp) {
+                delete edge.ip;
+            } else {
+                take(edge, 'ip', "{{ lang._('Client IP') }}", text, traceFacts);
+            }
+            if (edge.loc && edge.loc === client?.loc && speedtestClientLocation(client)) {
+                delete edge.loc;
+            } else {
+                take(edge, 'loc', "{{ lang._('Client country') }}", value => {
+                    const country = text(value);
+                    return /^[a-z]{2}$/i.test(country) ? country.toUpperCase() : '';
+                }, traceFacts);
+            }
+            remaining.edge = edge;
+        }
+        take(remaining, 'resultId', "{{ lang._('Result ID') }}", text);
+        take(remaining, 'downloadUuid', "{{ lang._('Download measurement ID') }}", text);
+        take(remaining, 'uploadUuid', "{{ lang._('Upload measurement ID') }}", text);
+        take(remaining, 'publication', "{{ lang._('Publication') }}", text);
+
+        const extra = speedtestAdditionalNetworkDetails(remaining);
+        if (!facts.length && !traceFacts.length && !extra) {
+            return null;
+        }
+        const result = $('<div>');
+        const addFacts = function(container, values) {
+            const list = $('<dl>').addClass('opn-result-meta');
+            values.forEach(function([label, value]) {
+                list.append($('<dt>').text(label), $('<dd>').text(value));
+            });
+            container.append(list);
+        };
+        if (facts.length) {
+            addFacts(result, facts);
+        }
+        if (traceFacts.length) {
+            const trace = $('<section>').addClass('opn-network-trace').append(
+                $('<h5>').text("{{ lang._('Cloudflare edge trace') }}"),
+                $('<p>').addClass('help-block').text(
+                    "{{ lang._('These details describe a separate trace request; its connection may differ from the test transfers.') }}"
+                )
+            );
+            addFacts(trace, traceFacts);
+            result.append(trace);
+        }
+        if (extra) {
+            result.append(extra);
+        }
+        return result;
+    }
+
     function speedtestWarningList(value) {
         const values = Array.isArray(value) ? value : (value == null ? [] : [value]);
         const messages = values
@@ -3394,7 +3863,7 @@ configctl speedtest serverlist</pre>
         const details = speedtestResultDetails(row);
         const client = details.client || {};
         const server = details.server || {};
-        const network = details.network || {};
+        const network = details.network == null ? {} : details.network;
         const selection = details.selection || {};
         const samples = details.samples || [];
         const fields = [];
@@ -3448,55 +3917,23 @@ configctl speedtest serverlist</pre>
                 row[10] === "" ? "{{ lang._('not supplied') }}" : row[10] + " ms"
             )
         );
-        addField(
-            "{{ lang._('Packet loss') }}",
-            row[14] === ""
-                ? "{{ lang._('Not reported by this provider') }}"
-                : row[14] + "% " + (row[15] ? "(" + row[15] + ")" : "")
-        );
+        const packetLoss = speedtestHistoryPercent(row[14], 100) ||
+            speedtestHistoryPercent(network.packetLoss, 100);
+        addField("{{ lang._('Packet loss') }}", packetLoss
+            ? packetLoss + (row[15] ? " (" + row[15] + ")" : "")
+            : "{{ lang._('Not reported by this provider') }}");
         const retransmission = speedtestDownloadRetransmission(network);
         addField("{{ lang._('Download TCP retransmission') }}", retransmission);
         const uploadMethod = speedtestUploadMeasurement(network);
         addField("{{ lang._('Upload measurement') }}", uploadMethod);
         addField("{{ lang._('Selection') }}", selection.method ? speedtestSelectionLabel(selection) : "");
-        const networkDetails = Object.assign({}, network);
-        if (uploadMethod) {
-            delete networkDetails.uploadMeasurementSource;
+        const networkDetails = speedtestHistoryNetworkDetails(network, row[9], packetLoss, client, clientIp);
+        if (networkDetails) {
+            fields.push(
+                $('<dt>').addClass('opn-result-network-label').text("{{ lang._('Network details') }}"),
+                $('<dd>').addClass('opn-result-network-content').append(networkDetails)
+            );
         }
-        if (networkDetails.route && typeof networkDetails.route === 'object' &&
-            !Array.isArray(networkDetails.route)) {
-            const extraRoute = Object.assign({}, networkDetails.route);
-            speedtestRouteFields.forEach(function(field) {
-                if (extraRoute[field[0]] == null || typeof extraRoute[field[0]] === 'string') {
-                    delete extraRoute[field[0]];
-                }
-            });
-            if (Object.keys(extraRoute).length) {
-                networkDetails.route = extraRoute;
-            } else {
-                delete networkDetails.route;
-            }
-        }
-        if (networkDetails.retransmissionPercent &&
-            typeof networkDetails.retransmissionPercent === 'object' &&
-            !Array.isArray(networkDetails.retransmissionPercent)) {
-            const extraRetransmission = Object.assign({}, networkDetails.retransmissionPercent);
-            if (retransmission || extraRetransmission.download == null) {
-                delete extraRetransmission.download;
-            }
-            if (extraRetransmission.upload == null) {
-                delete extraRetransmission.upload;
-            }
-            if (Object.keys(extraRetransmission).length) {
-                networkDetails.retransmissionPercent = extraRetransmission;
-            } else {
-                delete networkDetails.retransmissionPercent;
-            }
-        }
-        addField(
-            "{{ lang._('Network details') }}",
-            Object.keys(networkDetails).length ? JSON.stringify(networkDetails) : ""
-        );
         const warnings = speedtestWarningList(details.warnings);
         if (warnings) {
             fields.push(
@@ -4342,10 +4779,21 @@ configctl speedtest serverlist</pre>
                         provider.enabled ? "{{ lang._('On') }}" : "{{ lang._('Off') }}"
                     ))
             );
-            const targets = $('<td>').text(
-                (provider.activeServers || 0) + " / " +
-                    (provider.configuredServers || 0) + " {{ lang._('selectable') }}"
-            );
+            const targets = $('<td>');
+            const totalTargets = Number(provider.configuredServers || 0);
+            if (provider.id === 'iperf3' && totalTargets === 0) {
+                targets.text("{{ lang._('No server configured') }}").append(
+                    $('<small>').addClass('help-block')
+                        .text("{{ lang._('Add a custom iperf3 server before running a test.') }}")
+                );
+            } else {
+                targets.text(speedtestSavedTargetCount(provider));
+                if (provider.id === 'ndt7' && totalTargets > 0) {
+                    targets.append($('<small>').addClass('help-block').text(
+                        "{{ lang._('Based on the last catalog check; M-Lab recommendations change.') }}"
+                    ));
+                }
+            }
             if (provider.enabled && provider.supportsPublicDiscovery) {
                 targets.append(
                     $('<button>')
@@ -4380,6 +4828,29 @@ configctl speedtest serverlist</pre>
         );
     }
 
+    function speedtestSavedTargetCount(provider) {
+        const total = Number(provider.configuredServers || 0);
+        const message = total === 1
+            ? "{{ lang._('%selectable% of %total% saved target selectable') }}"
+            : "{{ lang._('%selectable% of %total% saved targets selectable') }}";
+        return message
+            .replace('%selectable%', String(Number(provider.activeServers || 0)))
+            .replace('%total%', String(total));
+    }
+
+    function speedtestCatalogProviderState(_column, row) {
+        return speedtestEnabledFlag(row.providerEnabled)
+            ? "{{ lang._('On') }}" : "{{ lang._('Off') }}";
+    }
+
+    function speedtestCatalogState(_column, row) {
+        const available = speedtestEnabledFlag(row.available);
+        if (row.source === 'public') {
+            return available ? "{{ lang._('Present') }}" : "{{ lang._('Not returned') }}";
+        }
+        return available ? "{{ lang._('Configured') }}" : "{{ lang._('Unavailable') }}";
+    }
+
     function speedtestRenderTargetProviderSummary() {
         const container = $('#speedtest-target-provider-summary').empty();
         speedtestProviders.forEach(function(provider) {
@@ -4396,11 +4867,17 @@ configctl speedtest serverlist</pre>
             } else if (totalTargets === 0 && provider.supportsPublicDiscovery) {
                 note = "{{ lang._('No catalog records yet; use Check provider catalog updates.') }}";
             } else if (totalTargets === 0 && provider.supportsCustomServers) {
-                note = "{{ lang._('Operator-managed provider; add a server or endpoint in the custom editor.') }}";
+                note = provider.id === 'iperf3'
+                    ? "{{ lang._('iperf3 needs an operator-managed server; add one in the custom editor before running a test.') }}"
+                    : "{{ lang._('Operator-managed provider; add a server or endpoint in the custom editor.') }}";
+            } else if (provider.id === 'ndt7') {
+                note = provider.activeServers
+                    ? "{{ lang._('M-Lab returns up to four recommendations per check. Older targets remain saved; Not returned does not mean offline.') }}"
+                    : "{{ lang._('No saved M-Lab targets are currently selectable. Check inclusion or refresh the catalog; recommendations can change.') }}";
             } else {
                 note = provider.activeServers
-                    ? "{{ lang._('Provider and targets are available for measurement selection.') }}"
-                    : "{{ lang._('Targets are cached; enable or include a target to make it selectable.') }}";
+                    ? "{{ lang._('Saved selectable targets still require a successful test-time check.') }}"
+                    : "{{ lang._('Check the catalog and inclusion settings to find selectable targets.') }}";
             }
             const card = $('<div>').addClass('opn-target-provider-card').append(
                 $('<header>').append(
@@ -4420,7 +4897,7 @@ configctl speedtest serverlist</pre>
                         )
                 ),
                 $('<strong>').text(
-                    totalTargets + " {{ lang._('target(s)') }} \u2022 " +
+                    speedtestSavedTargetCount(provider) + " \u2022 " +
                     publicTargets + " {{ lang._('public') }} \u2022 " +
                     customTargets + " {{ lang._('custom') }}"
                 ),
@@ -4614,6 +5091,12 @@ configctl speedtest serverlist</pre>
                 .test(settings?.url || '');
     }
 
+    function speedtestIsShaperMutation(settings) {
+        return String(settings?.type || settings?.method || '').toUpperCase() === 'POST' &&
+            /^(?:https?:\/\/[^/]+)?\/api\/speedtest\/shaper\/(?:apply|create|setmss|schedule|clearhistory)(?:\/|\?|$)/i
+                .test(settings?.url || '');
+    }
+
     function speedtestTargetMutationStarted() {
         speedtestTargetMutations += 1;
         speedtestRunFailure = '';
@@ -4637,9 +5120,15 @@ configctl speedtest serverlist</pre>
                 if (speedtestIsTargetMutation(settings)) {
                     speedtestTargetMutationStarted();
                 }
+                if (speedtestIsShaperMutation(settings)) {
+                    speedtestShaperMutations += 1;
+                }
             }).on('ajaxComplete.speedtestTargets', function(event, xhr, settings) {
                 if (speedtestIsTargetMutation(settings)) {
                     speedtestTargetMutationFinished();
+                }
+                if (speedtestIsShaperMutation(settings) && speedtestShaperMutations > 0) {
+                    speedtestShaperMutations -= 1;
                 }
             });
     }
@@ -4653,11 +5142,13 @@ configctl speedtest serverlist</pre>
                 .text("{{ lang._('Checking the server catalog...') }}").show();
         }
         $('#refreshServersAct_progress').addClass('fa fa-spinner fa-pulse');
+        speedtestCatalogRefreshes += 1;
         ajaxCall(
             url = "/api/speedtest/settings/refresh_servers/" +
                 encodeURIComponent(provider) + "/" + (automatic ? "1" : "0"),
             sendData = {},
             callback = function(data, status) {
+                speedtestCatalogRefreshes = Math.max(0, speedtestCatalogRefreshes - 1);
                 $('#refreshServersAct_progress').removeClass('fa fa-spinner fa-pulse');
                 const skipped = data && (data.status === 'unchanged' || data.status === 'disabled');
                 if (status !== 'success' || !data || data.error ||
@@ -5286,7 +5777,8 @@ configctl speedtest serverlist</pre>
     }
 
     function speedtestCanRun(provider = 'auto', target = 'auto') {
-        if (speedtestRunRequestActive || speedtestProviderBusy.size || speedtestTargetMutations ||
+        if (speedtestFactoryResetActive || speedtestFactoryResetNeedsReload ||
+            speedtestRunRequestActive || speedtestProviderBusy.size || speedtestTargetMutations ||
             speedtestProviderLoadState !== 'ready' || speedtestServerLoadState !== 'ready') {
             return false;
         }
@@ -5346,8 +5838,14 @@ configctl speedtest serverlist</pre>
                 const hasProvider = speedtestProviders.some(provider =>
                     speedtestEnabledFlag(provider.enabled) && speedtestEnabledFlag(provider.available)
                 );
+                const hasMlab = speedtestProviders.some(provider =>
+                    provider.id === 'ndt7' && speedtestEnabledFlag(provider.enabled) &&
+                    speedtestEnabledFlag(provider.available)
+                );
                 message = hasProvider
-                    ? "{{ lang._('No selectable servers or endpoints. Add or enable a target in Settings > Servers & endpoints.') }}"
+                    ? (hasMlab
+                        ? "{{ lang._('No saved targets are selectable. Refresh the M-Lab catalog or check target inclusion in Settings > Servers & endpoints.') }}"
+                        : "{{ lang._('No selectable servers or endpoints. Add or enable a target in Settings > Servers & endpoints.') }}")
                     : "{{ lang._('No enabled provider is available. Review providers and client setup in Settings > Providers.') }}";
             }
         }
@@ -5363,7 +5861,9 @@ configctl speedtest serverlist</pre>
         $('#speedtest-specific-readiness').text(showSpecificHint
             ? (selection.target !== 'auto' && selection.target !== '0'
                 ? "{{ lang._('The selected target is no longer selectable. Choose another target.') }}"
-                : "{{ lang._('No selectable servers for this provider. Add or enable a target in Settings > Servers & endpoints.') }}")
+                : (selection.provider === 'ndt7'
+                    ? "{{ lang._('No saved M-Lab targets are selectable. Refresh its catalog or check target inclusion.') }}"
+                    : "{{ lang._('No selectable servers for this provider. Add or enable a target in Settings > Servers & endpoints.') }}"))
             : '').toggle(showSpecificHint);
     }
 
@@ -5419,6 +5919,10 @@ configctl speedtest serverlist</pre>
             options: {
                 selection: false,
                 multiSelect: false,
+                formatters: {
+                    providerState: speedtestCatalogProviderState,
+                    catalogState: speedtestCatalogState
+                },
                 requestHandler: function(request) {
                     request.providerFilter = $('#speedtest-target-provider-filter').val() || 'all';
                     request.sourceFilter = $('#speedtest-target-source-filter').val() || 'all';
@@ -5480,6 +5984,7 @@ configctl speedtest serverlist</pre>
         $('#refreshServersAct').click(function() {
             speedtestRefreshServers(false);
         });
+        $('#speedtest-factory-reset').click(speedtestFactoryReset);
         $('#speedtest-tabs a[data-toggle="tab"]').on('shown.bs.tab', function(event) {
             const target = $(event.target).attr('href');
             if (target === '#speedtest-settings') {

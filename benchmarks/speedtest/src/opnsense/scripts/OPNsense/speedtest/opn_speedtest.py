@@ -28,28 +28,42 @@ from speedtest_core.progress import ProgressReporter, read_progress
 
 
 DEFAULT_RUN_LOCK = "/var/run/opnsense-speedtest.lock"
+DEFAULT_CATALOG_LOCK = "/var/run/opnsense-speedtest-catalog.lock"
 
 
 def json_output(payload) -> None:
     print(json.dumps(payload, separators=(",", ":")))
 
 
-def acquire_run_lock():
-    path = os.environ.get("OPNSENSE_SPEEDTEST_LOCK", DEFAULT_RUN_LOCK)
+def acquire_lock(path, busy_message):
     descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError as exc:
         os.close(descriptor)
-        raise SpeedtestError(
-            "Another Speedtest measurement is already running; wait for it to finish."
-        ) from exc
+        raise SpeedtestError(busy_message) from exc
+    except OSError:
+        os.close(descriptor)
+        raise
     return descriptor
+
+
+def acquire_run_lock():
+    return acquire_lock(
+        os.environ.get("OPNSENSE_SPEEDTEST_LOCK", DEFAULT_RUN_LOCK),
+        "Another Speedtest measurement is already running; wait for it to finish.",
+    )
+
+
+def acquire_catalog_lock():
+    return acquire_lock(
+        os.environ.get("OPNSENSE_SPEEDTEST_CATALOG_LOCK", DEFAULT_CATALOG_LOCK),
+        "Another server catalog check is already running; wait for it to finish.",
+    )
 
 
 def run(argv):
     command = argv[1].lower() if len(argv) > 1 else "run"
-    settings = load_settings()
 
     if command in ("l", "log"):
         limit = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else 50
@@ -69,23 +83,29 @@ def run(argv):
     if command == "csv":
         return {"filename": "speedtest-results.csv", "payload": export_csv()}
 
-    orchestrator = SpeedtestOrchestrator(settings)
-    if command == "about":
-        return orchestrator.about()
-    if command in ("v", "version"):
-        return orchestrator.legacy_ookla_version()
-    if command == "providers":
-        return orchestrator.provider_status()
-    if command in ("t", "list"):
-        return orchestrator.list_servers(argv[2] if len(argv) > 2 else "ookla")
     if command == "discover":
-        return orchestrator.discover(argv[2] if len(argv) > 2 else "all")
+        lock_descriptor = acquire_catalog_lock()
+        try:
+            return SpeedtestOrchestrator(load_settings()).discover(argv[2] if len(argv) > 2 else "all")
+        finally:
+            os.close(lock_descriptor)
+
+    if command in ("about", "v", "version", "providers", "t", "list"):
+        orchestrator = SpeedtestOrchestrator(load_settings())
+        if command == "about":
+            return orchestrator.about()
+        if command in ("v", "version"):
+            return orchestrator.legacy_ookla_version()
+        if command == "providers":
+            return orchestrator.provider_status()
+        if command in ("t", "list"):
+            return orchestrator.list_servers(argv[2] if len(argv) > 2 else "ookla")
 
     if len(argv) == 1:
         provider, server = "auto", "auto"
     elif command == "run" and len(argv) == 2:
         provider, server = "auto", "auto"
-    elif command == "run":
+    elif command in ("run", "scheduled-run"):
         provider = argv[2] if len(argv) > 2 else "auto"
         server = argv[3] if len(argv) > 3 else "auto"
     elif command.isdigit() or command == "0":
@@ -94,8 +114,11 @@ def run(argv):
         raise SpeedtestError(f"Unknown speedtest command: {command}")
     progress = ProgressReporter()
     lock_descriptor = acquire_run_lock()
-    write_log(f"measurement starting provider={provider} target={server}")
     try:
+        settings = load_settings()
+        if command == "scheduled-run" and not settings.schedule_enabled:
+            return {"status": "disabled", "message": "Scheduled Speedtest is disabled."}
+        write_log(f"measurement starting provider={provider} target={server}")
         orchestrator = SpeedtestOrchestrator(settings, progress=progress)
         try:
             result = orchestrator.run(provider, server)
