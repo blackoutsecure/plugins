@@ -4,6 +4,35 @@ namespace OPNsense\Base {
     class ApiMutableModelControllerBase
     {
         public static $saved;
+        public $request;
+        public $readOnly = false;
+        public $model;
+        public $saves = 0;
+        public $fullValidation = false;
+        public $saveError = false;
+
+        public function throwReadOnly()
+        {
+            if ($this->readOnly) {
+                throw new \RuntimeException('Read-only session');
+            }
+        }
+
+        protected function getModel()
+        {
+            return $this->model;
+        }
+
+        protected function save($validateFullModel = false)
+        {
+            $this->throwReadOnly();
+            $this->fullValidation = $validateFullModel;
+            if ($this->saveError) {
+                throw new \RuntimeException('Validation failed');
+            }
+            $this->saves++;
+            return ['result' => 'saved'];
+        }
 
         public function getAction()
         {
@@ -16,9 +45,16 @@ namespace OPNsense\Core {
     class Backend
     {
         public static $inventory = '';
+        public static $calls = [];
+        public static $applyResult = 'OK';
 
-        public function configdRun($action, $detach, $timeout, $connectTimeout)
+        public function configdRun($action, $detach = null, $timeout = null, $connectTimeout = null)
         {
+            self::$calls[] = $action;
+            if ([$action, $detach, $timeout, $connectTimeout] ===
+                ['template reload OPNsense/HardwareHealth', null, null, null]) {
+                return self::$applyResult;
+            }
             if ([$action, $detach, $timeout, $connectTimeout] !== ['firmware local', false, 5, 2]) {
                 throw new \RuntimeException('Expected only the bounded local package inventory action.');
             }
@@ -49,6 +85,12 @@ namespace OPNsense\HardwareHealth\Api {
     {
         public static $inventory;
         public static $executables = [];
+        public static $logs = [];
+    }
+
+    function syslog($priority, $message)
+    {
+        Fixture::$logs[] = [$priority, $message];
     }
 
     function net_get_interfaces()
@@ -175,5 +217,57 @@ namespace {
     Backend::$inventory .= "\n" . $package('sqlite3', '<bad>', 'databases/sqlite3');
     check($controller->dependenciesAction()['packages'] === null,
         'An invalid version is not exposed as installed package data.');
-    echo "Settings API interface and local package inventory checks passed.\n";
+
+    $controller->request = new class {
+        public $post = false;
+        public $confirm;
+        public function isPost() { return $this->post; }
+        public function getPost($key) { return $key === 'confirm' ? $this->confirm : null; }
+    };
+    $controller->model = new class {
+        public $resets = 0;
+        public function Default() { $this->resets++; }
+    };
+    Backend::$calls = [];
+    check($controller->resetAction()['result'] === 'failed' && $controller->model->resets === 0,
+        'GET cannot restore defaults.');
+    $controller->request->post = true;
+    foreach ([null, '', true, 'other'] as $confirmation) {
+        $controller->request->confirm = $confirmation;
+        check($controller->resetAction()['result'] === 'failed' && $controller->model->resets === 0,
+            'POST requires the explicit reset confirmation.');
+    }
+    $controller->request->confirm = 'reset';
+    $controller->readOnly = true;
+    try {
+        $controller->resetAction();
+        throw new \LogicException('Read-only reset accepted.');
+    } catch (\RuntimeException $error) {
+        check($error->getMessage() === 'Read-only session' && $controller->model->resets === 0
+            && $controller->saves === 0 && Backend::$calls === [],
+            'Read-only reset cannot change the model, save or apply.');
+    }
+    $controller->readOnly = false;
+    $result = $controller->resetAction();
+    check($result['result'] === 'saved' && $result['status'] === 'ok'
+        && $controller->model->resets === 1 && $controller->saves === 1 && $controller->fullValidation,
+        'Confirmed POST resets the entire model and persists with full model validation.');
+    check(Backend::$calls === ['template reload OPNsense/HardwareHealth'],
+        'Reset only regenerates this plugin configuration; no data deletion or unrelated service calls.');
+    Backend::$applyResult = 'failed';
+    $result = $controller->resetAction();
+    check($result['result'] === 'saved' && $result['status'] === 'failed'
+        && str_contains($result['message'], 'saved but could not be applied')
+        && end(Fixture::$logs)[0] === LOG_ERR,
+        'Apply failures explicitly distinguish persisted defaults from applied settings and are logged.');
+    $controller->saveError = true;
+    Backend::$calls = [];
+    try {
+        $controller->resetAction();
+        throw new \LogicException('Failed persistence accepted.');
+    } catch (\RuntimeException $error) {
+        check($error->getMessage() === 'Validation failed' && Backend::$calls === [],
+            'Validation or save failure must not apply defaults or return success.');
+    }
+    echo "Settings API inventory and guarded factory reset checks passed.\n";
 }

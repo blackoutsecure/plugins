@@ -653,6 +653,11 @@
       <button class="btn btn-primary" type="button" id="hw-save">{{ lang._('Save') }}</button>
       <p id="hw-settings-dependency-status" role="status" aria-live="polite"></p>
       <p id="hw-settings-result" role="status"></p>
+      <section class="hw-detail-section" aria-labelledby="hw-reset-title">
+        <h2 id="hw-reset-title">{{ lang._('Factory defaults') }}</h2>
+        <p id="hw-reset-help">{{ lang._('Restore every Hardware Health setting to the package defaults, including display units, sampling, retention, alert thresholds, optional readers, sharing and firmware references. Unsaved edits are discarded. Saved readings, existing graphs, installed packages and all other firewall settings are preserved. Normal retention cleanup still applies.') }}</p>
+        <button class="btn btn-danger" type="button" id="hw-reset" aria-describedby="hw-reset-help">{{ lang._('Restore factory defaults') }}</button>
+      </section>
       <section class="hw-detail-section" aria-labelledby="hw-settings-firmware-title">
         <h2 id="hw-settings-firmware-title" tabindex="-1">{{ lang._('Firmware checks') }}</h2>
         <p id="hw-settings-firmware-selection" class="hidden"></p>
@@ -2103,20 +2108,21 @@ $(function () {
             .forEach(row => lines.push(columns.map(key => row[key] ?? '')));
         download('hardware-health.csv', lines.map(row => row.map(quote).join(',')).join('\r\n'), 'text/csv');
     });
+    function settingsApplied() {
+        catalogRequest++;
+        catalogData = null;
+        catalogPending = false;
+        $('#hw-firmware-check').prop('disabled', false);
+        refresh();
+        if (firmwareIdentityRequest > 0) {
+            firmwareLoaded = false;
+            loadFirmware();
+        }
+    }
     initHwSettings(() => saveFormToEndpoint('/api/hardwarehealth/settings/set', 'frm_HwSettings', () => {
         ajaxCall('/api/hardwarehealth/service/apply', {}, response => {
             $('#hw-settings-result').text(response.status === 'ok' ? 'Settings applied.' : 'Settings saved but apply failed.');
-            if (response.status === 'ok') {
-                catalogRequest++;
-                catalogData = null;
-                catalogPending = false;
-                $('#hw-firmware-check').prop('disabled', false);
-                refresh();
-                if (firmwareIdentityRequest > 0) {
-                    firmwareLoaded = false;
-                    loadFirmware();
-                }
-            }
+            if (response.status === 'ok') settingsApplied();
         });
     }), data => {
         dependencies = data;
@@ -2124,7 +2130,7 @@ $(function () {
         renderReaderGuidance();
         renderFirmwareViews();
         if (microcodeRequest > 0) loadMicrocode();
-    }, temperatureDisplay);
+    }, temperatureDisplay, settingsApplied);
     refresh();
     document.addEventListener('visibilitychange', refreshVisible);
 });

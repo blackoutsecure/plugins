@@ -27,7 +27,7 @@ const catalogCell = {}, interfacesCell = {};
 fields.firmware_catalog.closest = selector => selector === 'td' ? catalogCell : null;
 fields.interfaces.closest = selector => selector === 'td' ? interfacesCell : null;
 fields.rrd_feed.closest = fields.syslog_nvme.closest = () => null;
-const ui = {}, requests = {};
+const ui = {}, requests = {}, resetRequests = [], dialogs = [];
 function $(target) {
     if (typeof target === 'string') target = ui[target] ||= {events: {}, classes: {}};
     return {
@@ -58,12 +58,16 @@ const document = {
     }
 };
 const valueFields = ['firmware_catalog', 'temperature_display_unit', 'page_refresh_interval', ...thresholdNames];
-const context = {$, document, window: {}, setFormData(id, data) {
-    assert.strictEqual(id, 'frm_HwSettings');
-    for (const [key, value] of Object.entries({...canonical, temperature_display_unit: 'celsius',
-        auto_refresh: true, page_refresh_interval: '30', ...data})) {
-        if (fields[key]) fields[key][valueFields.includes(key) ? 'value' : 'checked'] = value;
-    }
+const context = {$, document, window: {},
+    ajaxCall(url, data, callback) { resetRequests.push({url, data, callback}); },
+    BootstrapDialog: {TYPE_WARNING: 'warning', show(dialog) { dialogs.push(dialog); }},
+    setFormData(id, response) {
+        assert.strictEqual(id, 'frm_HwSettings');
+        const data = response.hardwarehealth.general;
+        for (const [key, value] of Object.entries({...canonical, temperature_display_unit: 'celsius',
+            auto_refresh: true, page_refresh_interval: '30', ...data})) {
+            if (fields[key]) fields[key][valueFields.includes(key) ? 'value' : 'checked'] = value;
+        }
 }};
 vm.runInNewContext(temperature + '\n' + code, context);
 const fahrenheit = context.temperatureDisplay('fahrenheit');
@@ -79,17 +83,17 @@ assert.strictEqual(fahrenheit.description('4 x I226-V, 2x CPU-FAN and 95 percent
     '4 x I226-V, 2x CPU-FAN and 95 percent');
 assert.strictEqual(fahrenheit.formatValue(fahrenheit.fromCelsius(25) - fahrenheit.fromCelsius(0)), '45.0 °F',
     'temperature differences do not include the Fahrenheit offset');
-let saved, reported, savedThresholds;
+let saved, reported, savedThresholds, resetApplied = 0;
 context.initHwSettings(() => {
     saved = Object.fromEntries(names.map(name => [name, fields[name].checked]));
     savedThresholds = Object.fromEntries(thresholdNames.map(name =>
         [name, context.window.hwTemperatureThresholdCelsius(fields[name].value)]));
-}, value => { reported = value; }, context.temperatureDisplay);
+}, value => { reported = value; }, context.temperatureDisplay, () => { resetApplied++; });
 const settings = requests['/api/hardwarehealth/settings/get'][0];
 const dependencies = requests['/api/hardwarehealth/settings/dependencies'];
-settings.doneCallback({enabled: false, share_metrics: true, dashboard_feed: true,
+settings.doneCallback({hardwarehealth: {general: {enabled: false, share_metrics: true, dashboard_feed: true,
     local_feed: false, rrd_feed: true, syslog_nvme: true, smartctl: true, dmidecode: true,
-    firmware_catalog: 'auto'});
+    firmware_catalog: 'auto'}}});
 assert.strictEqual(ui['#hw-interface-inventory-status'].parent, interfacesCell);
 assert.strictEqual(ui['#hw-interface-inventory-status'].classes.hidden, true);
 assert.strictEqual(ui['#hw-catalog-feedback'].parent, catalogCell);
@@ -213,17 +217,62 @@ ui['#hw-dependencies-retry'].events.click();
 dependencies[6].doneCallback({smartmontools: true, dmidecode: 'unknown', curl: true});
 assert(ui['#hw-save'].disabled && ui['#hw-dependencies-status'].text.includes('Could not check local packages'));
 assert.strictEqual(packageText('dmidecode'), 'Unknown', 'invalid results do not report missing tools');
-context.initHwSettings(() => {}, undefined, context.temperatureDisplay);
+context.initHwSettings(() => {}, undefined, context.temperatureDisplay, () => { resetApplied++; });
 dependencies[7].doneCallback({smartmontools: false, dmidecode: true, curl: true, packages});
 assert.strictEqual(packageText('smartmontools'), 'Installed · 7.5_3 · Command unavailable',
     'About has useful data even if settings have not loaded');
 assert(ui['#hw-save'].disabled, 'saving still waits for settings');
-requests['/api/hardwarehealth/settings/get'][1].doneCallback({enabled: true, share_metrics: true,
+requests['/api/hardwarehealth/settings/get'][1].doneCallback({hardwarehealth: {general: {enabled: true, share_metrics: true,
     temperature_display_unit: 'fahrenheit',
-    interface_inventory_message: 'Could not list interfaces. Saved selections are preserved.'});
+}}, interface_inventory_message: 'Could not list interfaces. Saved selections are preserved.'});
 assert(!ui['#hw-save'].disabled, 'saving resumes when both requests succeed');
 assert.strictEqual(ui['#hw-interface-inventory-status'].classes.hidden, false);
 assert(ui['#hw-interface-inventory-status'].text.includes('Saved selections are preserved'));
 assert.deepStrictEqual(thresholdNames.map(name => fields[name].value), ['176', '158', '203', '185'],
     'a saved Fahrenheit preference converts the canonical Celsius values on load');
-console.log('Settings dependency gating, package versions, feed preferences and threshold units passed.');
+
+const resetClick = () => ui['#hw-reset'].events.click();
+const closeDialog = dialog => ({close() { dialog.onhidden(); }});
+resetClick();
+resetClick();
+assert.strictEqual(dialogs.length, 1, 'only one confirmation can be open');
+dialogs[0].buttons[0].action(closeDialog(dialogs[0]));
+assert.strictEqual(resetRequests.length, 0, 'cancelling never sends a reset request');
+resetClick();
+dialogs[1].buttons[1].action(closeDialog(dialogs[1]));
+assert.strictEqual(resetRequests[0].url, '/api/hardwarehealth/settings/reset');
+assert.strictEqual(resetRequests[0].data.confirm, 'reset');
+assert(ui['#hw-reset'].disabled && ui['#hw-save'].disabled, 'reset disables concurrent reset and save');
+resetClick();
+assert.strictEqual(resetRequests.length, 1, 'duplicate clicks cannot submit twice');
+resetRequests[0].callback({result: 'saved', status: 'failed', message: 'Defaults saved but apply failed.'});
+assert.strictEqual(resetApplied, 0, 'failed apply does not refresh telemetry as if it succeeded');
+assert(ui['#hw-save'].disabled, 'save waits for actual saved defaults to reload');
+const defaults = {hardwarehealth: {general: {enabled: true, share_metrics: true, dashboard_feed: true,
+    local_feed: false, rrd_feed: true, firmware_catalog: 'auto', temperature_display_unit: 'celsius'}}};
+fields.cpu_warn.setCustomValidity('Old invalid threshold');
+requests['/api/hardwarehealth/settings/get'][2].doneCallback(defaults);
+assert.deepStrictEqual(thresholdValues(), Object.values(canonical),
+    'reset from Fahrenheit reloads canonical Celsius thresholds without converting them twice');
+assert(!fields.local_feed.checked, 'reset discards remembered nondefault sharing choices');
+assert.strictEqual(fields.cpu_warn.validationMessage, '', 'reset clears obsolete threshold validation errors');
+requests['/api/hardwarehealth/settings/get'][1].doneCallback({
+    hardwarehealth: {general: {temperature_display_unit: 'fahrenheit'}}
+});
+assert.strictEqual(fields.temperature_display_unit.value, 'celsius', 'a pre-reset settings response cannot override defaults');
+assert.strictEqual(ui['#hw-settings-result'].text, 'Defaults saved but apply failed.');
+assert(!ui['#hw-save'].disabled, 'save can retry applying the reloaded defaults');
+resetClick();
+dialogs[2].buttons[1].action(closeDialog(dialogs[2]));
+resetRequests[1].callback({result: 'saved', status: 'ok', message: 'Defaults restored.'});
+requests['/api/hardwarehealth/settings/get'][3].doneCallback(defaults);
+assert.strictEqual(resetApplied, 1, 'successful reset refreshes telemetry and firmware evidence');
+assert.strictEqual(ui['#hw-settings-result'].text, 'Defaults restored.');
+resetClick();
+dialogs[3].buttons[1].action(closeDialog(dialogs[3]));
+resetRequests[2].callback({});
+requests['/api/hardwarehealth/settings/get'][4].failCallback();
+assert(ui['#hw-save'].disabled && ui['#hw-settings-result'].text.includes('Could not confirm the reset')
+    && ui['#hw-settings-result'].text.includes('Reload the page before saving'),
+    'an unknown reset outcome and reload failure cannot leave stale settings saveable');
+console.log('Settings dependencies, threshold units and confirmed factory reset checks passed.');

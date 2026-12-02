@@ -1,4 +1,4 @@
-function initHwSettings(save, onDependencies, temperatureDisplay) {
+function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
     'use strict';
     const field = name => document.getElementById('hardwarehealth.general.' + name);
     const catalog = field('firmware_catalog');
@@ -67,7 +67,8 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     const samplerOptions = ['interval', 'retention', 'syslog_nvme'];
     const packageCells = document.querySelectorAll('#hw-about [data-package]');
     const remembered = {};
-    let loaded = false, dependencies = null, dependencyRequest = 0;
+    let loaded = false, dependencies = null, dependencyRequest = 0, settingsRequest = 0;
+    let resetPending = false, resetDialogOpen = false;
 
     function updateCatalog() {
         catalog.disabled = !loaded;
@@ -100,6 +101,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
 
     function update() {
         field('page_refresh_interval').disabled = !loaded || !field('auto_refresh').checked;
+        $('#hw-save').prop('disabled', !loaded || !dependencies || resetPending);
         if (!loaded || !dependencies) return;
         for (const [name, pkg] of Object.entries(featureCommands)) {
             const control = field(name);
@@ -124,7 +126,6 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
         $('#hw-sampling-prerequisite').toggleClass('hidden', sampling);
         $('#hw-sharing-prerequisite').toggleClass('hidden', feedEnabled);
         $('#hw-setting-prerequisites').toggleClass('hidden', sampling && feedEnabled);
-        $('#hw-save').prop('disabled', false);
     }
 
     function dependencyCheckFailed() {
@@ -170,17 +171,71 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
     for (const name of [...Object.keys(featureCommands), 'firmware_catalog', 'page_refresh_interval', ...feeds, ...samplerOptions]) {
         field(name).disabled = true;
     }
-    $.getJSON('/api/hardwarehealth/settings/get').done(data => {
-        setFormData('frm_HwSettings', data);
-        updateThresholds(units.value);
-        const inventoryStatus = data.interface_inventory_message || '';
-        $('#hw-interface-inventory-status').text(inventoryStatus).toggleClass('hidden', !inventoryStatus);
-        for (const name of feeds) remembered[name] = field(name).checked;
-        loaded = true;
-        showCatalogFeedback();
+    function loadSettings(message = '') {
+        const request = ++settingsRequest;
+        loaded = false;
         update();
-    }).fail(() => {
-        $('#hw-settings-result').text('Settings could not be loaded or access is denied. Reload the page to retry.');
+        $.getJSON('/api/hardwarehealth/settings/get').done(data => {
+            if (request !== settingsRequest) return;
+            if (!data || !data.hardwarehealth?.general) {
+                loadFailed();
+                return;
+            }
+            setFormData('frm_HwSettings', data);
+            displayedUnit = 'celsius';
+            display = temperatureDisplay(displayedUnit);
+            for (const {input} of thresholds) input.setCustomValidity('');
+            updateThresholds(units.value);
+            const inventoryStatus = data.interface_inventory_message || '';
+            $('#hw-interface-inventory-status').text(inventoryStatus).toggleClass('hidden', !inventoryStatus);
+            for (const name of feeds) remembered[name] = field(name).checked;
+            loaded = true;
+            showCatalogFeedback();
+            update();
+            if (message) $('#hw-settings-result').text(message);
+        }).fail(loadFailed);
+
+        function loadFailed() {
+            if (request !== settingsRequest) return;
+            $('#hw-settings-result').text((message ? message + ' ' : '') +
+                'Settings could not be loaded or access is denied. Reload the page before saving.');
+        }
+    }
+    loadSettings();
+    $('#hw-reset').on('click', () => {
+        if (resetPending || resetDialogOpen) return;
+        resetDialogOpen = true;
+        BootstrapDialog.show({
+            type: BootstrapDialog.TYPE_WARNING,
+            title: 'Restore Hardware Health factory defaults?',
+            message: 'Reset every Hardware Health setting and discard unsaved edits? This immediately saves and applies ' +
+                'the package defaults. Saved readings, existing graphs, installed packages and other firewall settings ' +
+                'are preserved. Normal retention cleanup still applies.',
+            onhidden: () => { resetDialogOpen = false; },
+            buttons: [{
+                label: 'Cancel',
+                action: dialog => dialog.close()
+            }, {
+                label: 'Restore factory defaults',
+                cssClass: 'btn-danger',
+                action: dialog => {
+                    if (resetPending) return;
+                    resetPending = true;
+                    $('#hw-reset').prop('disabled', true);
+                    update();
+                    dialog.close();
+                    $('#hw-settings-result').text('Restoring factory defaults...');
+                    ajaxCall('/api/hardwarehealth/settings/reset', {confirm: 'reset'}, response => {
+                        resetPending = false;
+                        $('#hw-reset').prop('disabled', false);
+                        const message = response?.message ||
+                            'Could not confirm the reset. Reloading saved settings; verify their values before retrying.';
+                        loadSettings(message);
+                        if (response?.result === 'saved' && response.status === 'ok' && onReset) onReset();
+                    });
+                }
+            }]
+        });
     });
     checkDependencies();
     $('#hw-dependencies-retry').on('click', checkDependencies);
@@ -201,7 +256,7 @@ function initHwSettings(save, onDependencies, temperatureDisplay) {
         $(field(name)).on('change', () => { remembered[name] = field(name).checked; });
     }
     $('#hw-save').on('click', () => {
-        if (!loaded || !dependencies || !validateThresholds(false)) return;
+        if (!loaded || !dependencies || resetPending || !validateThresholds(false)) return;
         updateThresholds(displayedUnit);
         for (const name of feeds) {
             if (field(name).disabled) field(name).checked = remembered[name];

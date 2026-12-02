@@ -55,6 +55,14 @@ Supported catalogs can be checked on demand without a separate enable switch.
 
 Control local sampling, retention, display units, and optional readers.
 
+**Restore factory defaults** in Settings resets and immediately applies every
+Hardware Health setting using the defaults shipped with the installed package.
+A confirmation is required; unsaved edits and manual firmware references are
+discarded. This does not reset OPNsense, remove packages, or delete saved
+readings or existing graphs. Normal retention cleanup continues, including the
+default seven-day sample retention after a reset. An administrator with Hardware
+settings permission is required; read-only sessions cannot reset settings.
+
 ## What it can do
 
 | Area | Capability |

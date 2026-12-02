@@ -11,6 +11,32 @@ class SettingsController extends ApiMutableModelControllerBase
     protected static $internalModelClass = 'OPNsense\HardwareHealth\HardwareHealth';
     protected static $internalModelName = 'hardwarehealth';
 
+    public function resetAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['result' => 'failed', 'message' => gettext('POST required')];
+        }
+        $this->throwReadOnly();
+        if ($this->request->getPost('confirm') !== 'reset') {
+            return ['result' => 'failed', 'message' => gettext('Confirm restoring Hardware Health factory defaults.')];
+        }
+
+        $this->getModel()->Default();
+        $this->save(true);
+        syslog(LOG_NOTICE, 'hardware-health: code=factory_defaults_restored');
+        $applied = strtolower(trim((new Backend())->configdRun('template reload OPNsense/HardwareHealth'))) === 'ok';
+        if (!$applied) {
+            syslog(LOG_ERR, 'hardware-health: code=factory_defaults_apply_failed');
+        }
+        return [
+            'result' => 'saved',
+            'status' => $applied ? 'ok' : 'failed',
+            'message' => $applied ?
+                gettext('Factory defaults restored and applied. Saved readings and firewall settings were preserved.') :
+                gettext('Factory defaults were saved but could not be applied. Save Settings again to retry applying them.'),
+        ];
+    }
+
     public function getAction()
     {
         $result = parent::getAction();

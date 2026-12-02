@@ -26,6 +26,7 @@
       <pattern>api/hardwarehealth/settings/dependencies</pattern>
       <pattern>api/hardwarehealth/settings/get</pattern>
       <pattern>api/hardwarehealth/settings/set</pattern>
+      <pattern>api/hardwarehealth/settings/reset</pattern>
       <pattern>api/hardwarehealth/service/apply</pattern>
       <pattern>api/hardwarehealth/service/rescan</pattern>
     </patterns>

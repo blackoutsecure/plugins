@@ -60,6 +60,10 @@ assert(overviewMarkup.includes('href="/ui/routing/configuration"') &&
     'physical link diagnostics defer to native gateway status and logs');
 assert(settingsMarkup.includes('id="hw-json"') && settingsMarkup.includes('id="hw-csv"') &&
     settingsMarkup.includes('id="hw-filter"') && !settingsMarkup.includes('id="hw-refresh"'));
+assert(settingsMarkup.includes('type="button" id="hw-reset" aria-describedby="hw-reset-help"') &&
+    settingsMarkup.includes("('Restore factory defaults')") &&
+    settingsMarkup.includes('Saved readings, existing graphs, installed packages and all other firewall settings are preserved.'),
+    'the scoped factory reset is a separate non-submit Settings control with explicit preservation guidance');
 const firmwareMarkup = html.split('<div id="hw-firmware"')[1].split('</div>\n  </div>\n</div>')[0];
 assert(firmwareMarkup.includes('id="hw-firmware-context"') &&
     !firmwareMarkup.includes('id="hw-firmware-check"') && !firmwareMarkup.includes('id="hw-firmware-message"'),

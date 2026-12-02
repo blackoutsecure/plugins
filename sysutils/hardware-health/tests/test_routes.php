@@ -153,6 +153,7 @@ namespace {
         'api/hardwarehealth/firmware/check' => 'page-reporting-hardware-health-firmware',
         'api/hardwarehealth/settings/get' => 'page-reporting-hardware-health-settings',
         'api/hardwarehealth/settings/set' => 'page-reporting-hardware-health-settings',
+        'api/hardwarehealth/settings/reset' => 'page-reporting-hardware-health-settings',
         'api/hardwarehealth/settings/dependencies' => 'page-reporting-hardware-health-settings',
         'api/hardwarehealth/service/apply' => 'page-reporting-hardware-health-settings',
         'api/hardwarehealth/service/rescan' => 'page-reporting-hardware-health-settings',
