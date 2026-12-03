@@ -3,7 +3,7 @@
         <id>speedtest.defaultProvider</id>
         <label>Default network</label>
         <type>dropdown</type>
-        <help>Used only by Default network first. Adaptive and Lowest live latency compare eligible providers without preferring this network.</help>
+        <help>Choose an enabled network. Used only by Default network first; Adaptive and Lowest live latency compare eligible providers without preferring this network.</help>
     </field>
     <field>
         <id>speedtest.selectionMode</id>

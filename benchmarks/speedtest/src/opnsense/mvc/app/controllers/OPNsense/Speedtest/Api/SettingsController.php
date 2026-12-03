@@ -117,6 +117,14 @@ class SettingsController extends ApiMutableModelControllerBase
                 gettext('M-Lab NDT7 requires consent to publish measurement data and the client IP.')
             );
         }
+        if (is_array($posted) && array_key_exists('defaultProvider', $posted)) {
+            $provider = $posted['defaultProvider'];
+            $enabled = is_string($provider) && array_key_exists($provider, self::PROVIDER_CONSENT_FIELDS)
+                ? $model->getNodeByReference($provider . 'Enabled') : null;
+            if ($enabled === null || (string)$enabled !== '1') {
+                throw new UserException(gettext('Choose an enabled network as the default.'));
+            }
+        }
         if (is_array($posted)) {
             foreach (self::PROVIDER_CONSENT_FIELDS as $provider => $consentField) {
                 $field = $provider . 'Enabled';

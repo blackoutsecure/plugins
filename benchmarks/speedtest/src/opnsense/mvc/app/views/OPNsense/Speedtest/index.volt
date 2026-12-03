@@ -316,7 +316,6 @@
         font-size: 1rem;
     }
     .opn-target-provider-card p {
-        min-height: 2.6em;
         margin: 0.35rem 0 0.6rem;
         opacity: 0.72;
     }
@@ -1182,9 +1181,7 @@
                         <span id="reportAct_label">{{ lang._('Start speed test') }}</span>
                     </button>
                 </div>
-                <div class="alert alert-info" id="speedtest-error" role="status" aria-live="polite">
-                    {{ lang._('Loading measurement providers and targets...') }}
-                </div>
+                <div class="alert alert-danger" id="speedtest-error" role="alert" aria-live="polite" style="display: none;"></div>
                 <details class="opn-specific-run">
                     <summary>{{ lang._('Run a specific test') }}</summary>
                     <p class="help-block">
@@ -1642,6 +1639,7 @@
                 </p>
                 {{ partial("layout_partials/base_form", ['fields':generalForm, 'id':'frm_speedtest_settings']) }}
                 <p class="help-block" id="speedtest-selection-policy-note" aria-live="polite"></p>
+                <p class="help-block" id="speedtest-default-network-note" aria-live="polite"></p>
                 <div class="opn-autosave-status">
                     <span class="help-block" id="speedtest-autosave-behavior" role="status" aria-live="polite">
                         {{ lang._('Changes save automatically.') }}
@@ -1816,7 +1814,7 @@
                     {{ lang._('Public and custom targets from every provider. Search, filter, sort, and toggle target inclusion without changing provider enablement.') }}
                 </p>
                 <p class="help-block">
-                    {{ lang._('For public targets, Present means returned by the last successful provider check; Not returned does not mean the target is offline. Custom targets are configured by you. Reachability is checked when a test runs.') }}
+                    {{ lang._('Selectable targets are included and present or configured, with an enabled, available provider. Present means returned by the last successful catalog check; Not returned does not mean offline. Reachability is checked when a test runs.') }}
                 </p>
                 <div class="opn-target-provider-summary" id="speedtest-target-provider-summary"></div>
                 <div class="opn-target-filters" id="speedtest-target-filters">
@@ -1982,6 +1980,8 @@ configctl speedtest serverlist</pre>
     let speedtestResultsRequestSequence = 0;
     let speedtestStatsRequestSequence = 0;
     let speedtestHistoryRequestSequence = 0;
+    let speedtestAboutRequestSequence = 0;
+    let speedtestAboutComponents = null;
     const speedtestResultsPageSize = 50;
     const speedtestResultsColumns = new Set([
         'date', 'provider', 'target', 'client', 'download', 'upload', 'latency', 'jitter', 'loss'
@@ -1996,6 +1996,7 @@ configctl speedtest serverlist</pre>
     let speedtestServerLoadSequence = 0;
     let speedtestProviderLoadState = 'loading';
     let speedtestServerLoadState = 'loading';
+    let speedtestInitialReadinessPending = true;
     let speedtestProviderLoadError = '';
     let speedtestServerLoadError = '';
     let speedtestRunFailure = '';
@@ -2049,6 +2050,37 @@ configctl speedtest serverlist</pre>
             latency: "{{ lang._('Lowest live latency compares eligible providers; the saved default network is not preferred in this mode.') }}"
         };
         $('#speedtest-selection-policy-note').text(notes[mode] || '');
+    }
+
+    function speedtestSyncDefaultNetwork() {
+        const control = $('[id="speedtest.defaultProvider"]');
+        if (!control[0]) {
+            return;
+        }
+        if (!speedtestSettingsReady) {
+            control.prop('disabled', true).selectpicker('refresh');
+            return;
+        }
+        const selected = control.val();
+        const ready = speedtestSettingsReady && speedtestProviderLoadState === 'ready' &&
+            !speedtestProviderBusy.size;
+        const enabled = new Set(speedtestProviders.filter(provider => speedtestEnabledFlag(provider.enabled))
+            .map(provider => provider.id));
+        control.find('option').each(function() {
+            const option = $(this);
+            option.prop('disabled', !enabled.has(option.val()) && option.val() !== selected);
+        });
+        control.prop('disabled', !ready || !enabled.size);
+        $('#speedtest-default-network-note').text(
+            speedtestProviderLoadState === 'error'
+                ? "{{ lang._('Unable to verify enabled networks. Reload the page before changing the default network.') }}"
+                : (ready && !enabled.size
+                    ? "{{ lang._('Enable a network in Settings > Providers before choosing a default network.') }}"
+                    : (ready && selected && !enabled.has(selected)
+                        ? "{{ lang._('The selected default network is disabled. Enable it or choose an enabled network.') }}"
+                        : ''))
+        );
+        control.selectpicker('refresh');
     }
 
     function speedtestIntegerFieldMessage(field, value, badInput) {
@@ -2291,9 +2323,17 @@ configctl speedtest serverlist</pre>
             speedtestAutosavePump();
             return;
         }
-        const valid = state.integer
+        const validNetwork = state.id !== 'speedtest.defaultProvider' ||
+            (speedtestProviderLoadState === 'ready' && !speedtestProviderBusy.size &&
+                speedtestProviders.some(provider => provider.id === speedtestAutosaveValue(state) &&
+                    speedtestEnabledFlag(provider.enabled)));
+        if (!validNetwork) {
+            speedtestShowFieldValidation(state.control, state.id,
+                "{{ lang._('Choose an enabled network after provider updates finish.') }}");
+        }
+        const valid = validNetwork && (state.integer
             ? speedtestCheckIntegerField(state.integer)
-            : (!state.url || speedtestCheckProviderUrl(state.url));
+            : (!state.url || speedtestCheckProviderUrl(state.url)));
         if (!valid) {
             state.error = {
                 invalid: true,
@@ -2714,6 +2754,7 @@ configctl speedtest serverlist</pre>
                 });
                 speedtestSettingsReady = true;
                 speedtestSetSettingsFormsDisabled(false);
+                speedtestSyncDefaultNetwork();
                 speedtestShaperButtons();
                 formatTokenizersUI();
                 speedtestUpdateSelectionPolicyNote();
@@ -4197,13 +4238,21 @@ configctl speedtest serverlist</pre>
     }
 
     function speedtestAboutProviderUse(component) {
-        if (!component.enabled) {
+        if (speedtestProviderLoadState === 'loading' || speedtestProviderBusy.size || speedtestCatalogRefreshes ||
+            speedtestTargetMutations) {
             return '';
         }
-        if (component.status !== "available") {
+        const provider = speedtestProviders.find(item => item.id === component.providerId);
+        if (speedtestProviderLoadState !== 'ready' || !provider) {
+            return "{{ lang._('Unable to verify network and target status. Reload providers and retry.') }}";
+        }
+        if (!speedtestEnabledFlag(provider.enabled)) {
+            return '';
+        }
+        if (!speedtestEnabledFlag(provider.available)) {
             return "{{ lang._('The measurement client is unavailable. Retry setup in Providers.') }}";
         }
-        if (Number(component.activeServers || 0) === 0) {
+        if (Number(provider.activeServers || 0) === 0) {
             return component.providerId === "iperf3"
                 ? "{{ lang._('Add an operator-managed target before using iperf3.') }}"
                 : "{{ lang._('No target is currently selectable. Review the server and endpoint catalog.') }}";
@@ -4211,12 +4260,45 @@ configctl speedtest serverlist</pre>
         return '';
     }
 
+    function speedtestRenderAboutClients() {
+        if (speedtestAboutComponents === null) {
+            return;
+        }
+        $('#speedtest-about-clients').toggle(speedtestAboutComponents.length > 0);
+        const body = $('#speedtest-about-dependencies').empty();
+        speedtestAboutComponents.forEach(function(component) {
+            const name = component.website
+                ? $('<a>')
+                    .attr('href', component.website)
+                    .attr('target', '_blank')
+                    .attr('rel', 'noopener noreferrer')
+                    .text(component.name)
+                : $('<span>').text(component.name);
+            const capabilities = $('<td>').append(speedtestProviderCapabilities(component));
+            const note = speedtestAboutProviderUse(component);
+            if (note) {
+                capabilities.append(
+                    $('<small>').addClass('text-muted').css('display', 'block').text(note)
+                );
+            }
+            $('<tr>')
+                .append($('<td>').append(name))
+                .append($('<td>').text(component.version || "\u2014"))
+                .append(capabilities)
+                .appendTo(body);
+        });
+    }
+
     function speedtestAboutReload() {
+        const sequence = ++speedtestAboutRequestSequence;
         ajaxCall(url = "/api/speedtest/service/about", sendData = {}, callback = function(data, status) {
-            if (!data || data.error) {
+            if (sequence !== speedtestAboutRequestSequence) {
+                return;
+            }
+            if (status !== 'success' || !data || data.error) {
                 $('#speedtest-about-loading').text(
                     data && data.error ? data.error : "{{ lang._('Package information is unavailable.') }}"
-                );
+                ).show();
                 return;
             }
             const packageInfo = data.package || {};
@@ -4230,32 +4312,10 @@ configctl speedtest serverlist</pre>
             $('#speedtest-about-hash').text(
                 packageInfo.product_hash || "{{ lang._('not packaged') }}"
             );
-            const clients = Array.isArray(data.dependencies)
+            speedtestAboutComponents = Array.isArray(data.dependencies)
                 ? data.dependencies.filter(component => component.providerId)
                 : [];
-            $('#speedtest-about-clients').toggle(clients.length > 0);
-            const body = $('#speedtest-about-dependencies').empty();
-            clients.forEach(function(component) {
-                const name = component.website
-                    ? $('<a>')
-                        .attr('href', component.website)
-                        .attr('target', '_blank')
-                        .attr('rel', 'noopener noreferrer')
-                        .text(component.name)
-                    : $('<span>').text(component.name);
-                const capabilities = $('<td>').append(speedtestProviderCapabilities(component));
-                const note = speedtestAboutProviderUse(component);
-                if (note) {
-                    capabilities.append(
-                        $('<small>').addClass('text-muted').css('display', 'block').text(note)
-                    );
-                }
-                $('<tr>')
-                    .append($('<td>').append(name))
-                    .append($('<td>').text(component.version || "\u2014"))
-                    .append(capabilities)
-                    .appendTo(body);
-            });
+            speedtestRenderAboutClients();
             $('#speedtest-about-loading').hide();
             $('#speedtest-about-content').show();
         });
@@ -4444,6 +4504,8 @@ configctl speedtest serverlist</pre>
             speedtestProviderBusy.delete(providerId);
         }
         speedtestApplyProviderBusy();
+        speedtestSyncDefaultNetwork();
+        speedtestRenderAboutClients();
         speedtestSyncRunControls();
     }
 
@@ -4838,6 +4900,25 @@ configctl speedtest serverlist</pre>
             .replace('%total%', String(total));
     }
 
+    function speedtestTargetSummaryCount(provider) {
+        const total = Number(provider.configuredServers || 0);
+        const selectable = Number(provider.activeServers || 0);
+        if (!total) {
+            return "{{ lang._('No saved targets') }}";
+        }
+        if (!speedtestEnabledFlag(provider.enabled) || !speedtestEnabledFlag(provider.available)) {
+            return (total === 1 ? "{{ lang._('%total% saved target') }}" :
+                "{{ lang._('%total% saved targets') }}").replace('%total%', String(total));
+        }
+        if (selectable === total) {
+            return (total === 1 ? "{{ lang._('%count% selectable target') }}" :
+                "{{ lang._('%count% selectable targets') }}").replace('%count%', String(selectable));
+        }
+        return "{{ lang._('%selectable% selectable of %total% saved targets') }}"
+            .replace('%selectable%', String(selectable))
+            .replace('%total%', String(total));
+    }
+
     function speedtestCatalogProviderState(_column, row) {
         return speedtestEnabledFlag(row.providerEnabled)
             ? "{{ lang._('On') }}" : "{{ lang._('Off') }}";
@@ -4854,9 +4935,7 @@ configctl speedtest serverlist</pre>
     function speedtestRenderTargetProviderSummary() {
         const container = $('#speedtest-target-provider-summary').empty();
         speedtestProviders.forEach(function(provider) {
-            const publicTargets = Number(provider.publicServers || 0);
             const totalTargets = Number(provider.configuredServers || 0);
-            const customTargets = Math.max(0, totalTargets - publicTargets);
             let note;
             if (!provider.enabled) {
                 note = provider.requiresConsent && !provider.consented
@@ -4876,7 +4955,7 @@ configctl speedtest serverlist</pre>
                     : "{{ lang._('No saved M-Lab targets are currently selectable. Check inclusion or refresh the catalog; recommendations can change.') }}";
             } else {
                 note = provider.activeServers
-                    ? "{{ lang._('Saved selectable targets still require a successful test-time check.') }}"
+                    ? ''
                     : "{{ lang._('Check the catalog and inclusion settings to find selectable targets.') }}";
             }
             const card = $('<div>').addClass('opn-target-provider-card').append(
@@ -4896,12 +4975,8 @@ configctl speedtest serverlist</pre>
                                 : "{{ lang._('Inactive') }}"
                         )
                 ),
-                $('<strong>').text(
-                    speedtestSavedTargetCount(provider) + " \u2022 " +
-                    publicTargets + " {{ lang._('public') }} \u2022 " +
-                    customTargets + " {{ lang._('custom') }}"
-                ),
-                $('<p>').text(note),
+                $('<strong>').text(speedtestTargetSummaryCount(provider)),
+                $('<p>').text(note).toggle(Boolean(note)),
                 $('<button>')
                     .addClass('btn btn-link btn-xs')
                     .attr('type', 'button')
@@ -4930,6 +5005,8 @@ configctl speedtest serverlist</pre>
         speedtestProviders = data.providers;
         speedtestProviderLoadState = 'ready';
         speedtestProviderLoadError = '';
+        speedtestSyncDefaultNetwork();
+        speedtestRenderAboutClients();
         if (previousTargets !== speedtestSelectableSignature()) {
             speedtestRunFailure = '';
         }
@@ -4989,6 +5066,8 @@ configctl speedtest serverlist</pre>
         const sequence = ++speedtestProviderLoadSequence;
         speedtestProviderLoadState = 'loading';
         speedtestProviderLoadError = '';
+        speedtestSyncDefaultNetwork();
+        speedtestRenderAboutClients();
         speedtestSyncRunControls();
         ajaxCall("/api/speedtest/service/providerlist", {}, function(data, status) {
             if (sequence !== speedtestProviderLoadSequence) {
@@ -5003,6 +5082,8 @@ configctl speedtest serverlist</pre>
                     : "{{ lang._('Unable to load measurement providers. Reload the page and retry.') }}";
                 speedtestProviderLoadState = 'error';
                 speedtestProviderLoadError = message;
+                speedtestSyncDefaultNetwork();
+                speedtestRenderAboutClients();
                 $('#speedtest-provider-overview-body').empty().append(
                     $('<tr>').append($('<td>').attr('colspan', 3).text(message))
                 );
@@ -5102,6 +5183,7 @@ configctl speedtest serverlist</pre>
         speedtestRunFailure = '';
         speedtestServerLoadSequence += 1;
         speedtestServerLoadState = 'loading';
+        speedtestRenderAboutClients();
         speedtestSyncRunControls();
     }
 
@@ -5109,6 +5191,7 @@ configctl speedtest serverlist</pre>
         if (speedtestTargetMutations > 0) {
             speedtestTargetMutations -= 1;
             if (!speedtestTargetMutations) {
+                speedtestReloadProviders();
                 speedtestServerlistReload();
             }
         }
@@ -5143,6 +5226,7 @@ configctl speedtest serverlist</pre>
         }
         $('#refreshServersAct_progress').addClass('fa fa-spinner fa-pulse');
         speedtestCatalogRefreshes += 1;
+        speedtestRenderAboutClients();
         ajaxCall(
             url = "/api/speedtest/settings/refresh_servers/" +
                 encodeURIComponent(provider) + "/" + (automatic ? "1" : "0"),
@@ -5157,6 +5241,7 @@ configctl speedtest serverlist</pre>
                     feedback.removeClass('alert-info alert-success').addClass('alert-warning')
                         .text(data?.error || data?.message ||
                             "{{ lang._('Unable to refresh the server catalog.') }}").show();
+                    speedtestReloadProviders();
                     speedtestServerlistReload();
                     return;
                 }
@@ -5167,6 +5252,7 @@ configctl speedtest serverlist</pre>
                                 ? "{{ lang._('The catalog check is disabled.') }}"
                                 : "{{ lang._('The catalog is already up to date.') }}").show();
                     }
+                    speedtestReloadProviders();
                     speedtestServerlistReload();
                     return;
                 }
@@ -5809,6 +5895,9 @@ configctl speedtest serverlist</pre>
         const selection = speedtestSelectedRun();
         const canRunAutomatic = speedtestCanRun();
         const canRunSpecific = speedtestCanRun(selection.provider, selection.target);
+        if (speedtestProviderLoadState !== 'loading' && speedtestServerLoadState !== 'loading') {
+            speedtestInitialReadinessPending = false;
+        }
         $('#reportAct').prop('disabled', !canRunAutomatic);
         $('#reportSpecificAct').prop('disabled', !canRunSpecific);
         $('#reportAct_label').text(speedtestRunRequestActive
@@ -5832,8 +5921,10 @@ configctl speedtest serverlist</pre>
                 message = "{{ lang._('Updating servers and endpoints...') }}";
                 loading = true;
             } else if (speedtestProviderLoadState !== 'ready' || speedtestServerLoadState !== 'ready') {
-                message = "{{ lang._('Loading measurement providers and targets...') }}";
-                loading = true;
+                if (!speedtestInitialReadinessPending) {
+                    message = "{{ lang._('Loading measurement providers and targets...') }}";
+                    loading = true;
+                }
             } else if (!targets.length) {
                 const hasProvider = speedtestProviders.some(provider =>
                     speedtestEnabledFlag(provider.enabled) && speedtestEnabledFlag(provider.available)
@@ -5963,6 +6054,7 @@ configctl speedtest serverlist</pre>
     $(function() {
         speedtestBindTargetMutations();
         $('[id="speedtest.selectionMode"]').on('change', speedtestUpdateSelectionPolicyNote);
+        $('[id="speedtest.defaultProvider"]').on('change', speedtestSyncDefaultNetwork);
         $('#speedtest-target-filters select').change(function() {
             $("#{{allServerGrid['table_id']}}").bootgrid("reload");
         });
@@ -6000,6 +6092,9 @@ configctl speedtest serverlist</pre>
             if (target === '#speedtest-settings-targets') {
                 $("#{{allServerGrid['table_id']}}").bootgrid("reload");
                 $("#{{serverGrid['table_id']}}").bootgrid("reload");
+            } else if (target === '#speedtest-settings-about') {
+                speedtestReloadProviders();
+                speedtestAboutReload();
             } else if (target === '#speedtest-settings-shaping') {
                 speedtestShaperMssReload();
                 speedtestShaperHistoryReload();

@@ -171,6 +171,9 @@ function openView(reducedMotion = false) {
         return node;
     };
     const $ = (selector) => {
+        if (selector && typeof selector === 'object' && selector.tag) {
+            return selector;
+        }
         if (typeof selector === 'string' && selector.startsWith('<')) {
             return makeNode(selector.slice(1, -1));
         }
@@ -512,6 +515,41 @@ test('specific runs require a target for the selected provider', () => {
     assert.equal(view.request('/api/speedtest/service/run/cloudflare/missing-target'), undefined);
 });
 
+test('initial readiness loads silently while preserving errors and later reload status', () => {
+    assert.match(template, /id="speedtest-error"[^>]*style="display: none;"/);
+    for (const first of ['provider', 'server']) {
+        const view = openView();
+        view.run('speedtestReloadProviders(); speedtestServerlistReload();');
+        assert.equal(view.visible('#speedtest-error'), false);
+        assert.equal(view.run(`$('#reportAct').prop('disabled')`), true);
+        assert.equal(view.run(`$('#reportSpecificAct').prop('disabled')`), true);
+        const provider = () => view.respond('providerlist', {
+            providers:[{id:'iperf3', label:'iperf3', enabled:true, available:true}]
+        });
+        const server = () => view.respond('serverlist/all', [
+            {provider:'iperf3', uuid:'server-1', enabled:true, available:true}
+        ]);
+        (first === 'provider' ? provider : server)();
+        assert.equal(view.visible('#speedtest-error'), false);
+        assert.equal(view.run(`$('#reportAct').prop('disabled')`), true);
+        (first === 'provider' ? server : provider)();
+        assert.equal(view.visible('#speedtest-error'), false);
+        assert.equal(view.run(`$('#reportAct').prop('disabled')`), false);
+        view.run('speedtestServerlistReload();');
+        assert.equal(view.visible('#speedtest-error'), true);
+        assert.match(view.text('#speedtest-error'), /Loading measurement providers and targets/);
+    }
+
+    for (const endpoint of ['providerlist', 'serverlist/all']) {
+        const view = openView();
+        view.run('speedtestReloadProviders(); speedtestServerlistReload();');
+        view.respond(endpoint, {error:'Unable to load.'}, 'error');
+        assert.equal(view.visible('#speedtest-error'), true);
+        assert.equal(view.text('#speedtest-error'), 'Unable to load.');
+        assert.equal(view.run(`$('#reportAct').prop('disabled')`), true);
+    }
+});
+
 test('target loading failures and stale responses cannot enable a run', () => {
     const view = openView();
     const provider = {id:'iperf3', enabled:true, available:true};
@@ -561,6 +599,7 @@ test('target changes pause start until the updated list has loaded', () => {
     assert.ok(view.request('/api/speedtest/service/serverlist/all'));
     assert.equal(view.run(`$('#reportAct').prop('disabled')`), true);
     view.request('/api/speedtest/service/serverlist/all').callback([], 'success');
+    view.respond('providerlist', {providers:[{...provider, label:'iperf3'}]});
     assert.equal(view.run(`$('#reportAct').prop('disabled')`), true);
     assert.match(view.text('#speedtest-error'), /No selectable servers/);
 });
@@ -1957,6 +1996,11 @@ test('every provider requires a new disclosure when re-enabled', () => {
 
 test('About lists clients and capabilities without a status column', () => {
     const view = openView();
+    view.run(`speedtestProviderLoadState = 'ready'; speedtestProviders = [
+        {id:'cloudflare', enabled:true, available:true, activeServers:1},
+        {id:'ookla', enabled:false, available:true, activeServers:0},
+        {id:'iperf3', enabled:true, available:true, activeServers:0}
+    ];`);
     view.run('speedtestAboutReload();');
     view.respond('about', {
         package: {
@@ -2032,6 +2076,45 @@ test('About lists clients and capabilities without a status column', () => {
     assert.ok(Array.from(rendered).every(row => row.columns === 3));
 });
 
+test('About tracks refreshed provider counts instead of its older catalog snapshot', () => {
+    const view = openView();
+    const provider = {id:'cloudflare', label:'Cloudflare', enabled:true, available:true, activeServers:0};
+    const component = {providerId:'cloudflare', name:'Cloudflare', version:'HTTP engine',
+        enabled:true, status:'available', activeServers:0, capabilities:[]};
+    const note = () => view.run(`$('#speedtest-about-dependencies').children[0]
+        .children[2].children[1]?.value || ''`);
+    view.run('speedtestReloadProviders(); speedtestAboutReload();');
+    view.respond('about', {dependencies:[component]});
+    assert.equal(note(), '');
+    view.respond('providerlist', {providers:[provider]});
+    assert.match(note(), /No target is currently selectable/);
+
+    view.run('speedtestRefreshServers(true);');
+    assert.equal(note(), '');
+    view.request('/api/speedtest/settings/refresh_servers/all/1')
+        .callback({result:'saved', discovered:1}, 'success');
+    view.respond('providerlist', {providers:[{...provider, activeServers:1, configuredServers:1}]});
+    assert.equal(note(), '');
+
+    view.run('speedtestAboutReload(); speedtestAboutReload();');
+    const requests = view.requestsFor('/api/speedtest/service/about');
+    requests[2].callback({dependencies:[{...component, version:'Latest'}]}, 'success');
+    requests[1].callback({dependencies:[{...component, version:'Stale'}]}, 'success');
+    assert.equal(view.run(`$('#speedtest-about-dependencies').children[0].children[1].value`), 'Latest');
+    assert.equal(note(), '');
+    view.run('speedtestTargetMutationStarted(); speedtestTargetMutationFinished();');
+    view.respond('providerlist', {providers:[provider]});
+    assert.match(note(), /No target is currently selectable/);
+
+    view.run('speedtestReloadProviders();');
+    view.respond('providerlist', {error:'Provider list unavailable.'}, 'error');
+    assert.match(note(), /Unable to verify network and target status/);
+    view.run('speedtestAboutReload();');
+    view.respond('about', {error:'About unavailable.'}, 'error');
+    assert.equal(view.visible('#speedtest-about-loading'), true);
+    assert.equal(view.text('#speedtest-about-loading'), 'About unavailable.');
+});
+
 test('provider overview omits status but keeps actionable client errors', () => {
     const view = openView();
     const result = view.run(`
@@ -2075,12 +2158,18 @@ test('provider and catalog summaries distinguish saved recommendations from iper
     assert.match(result.rows[0].children[2].children[0].value, /last catalog check/);
     assert.match(result.rows[1].children[2].value, /No server configured/);
     assert.match(result.rows[1].children[2].children[0].value, /custom iperf3 server/);
-    assert.match(result.cards[0].children[1].value, /4 of 8 saved targets selectable/);
+    assert.match(result.cards[0].children[1].value, /4 selectable of 8 saved targets/);
+    assert.doesNotMatch(result.cards[0].children[1].value, /public|custom/);
     assert.match(result.cards[0].children[2].value, /up to four recommendations/);
     assert.match(result.cards[0].children[2].value, /does not mean offline/);
     assert.match(result.cards[1].children[2].value, /operator-managed server/);
     assert.match(view.run(`speedtestSavedTargetCount({activeServers:1, configuredServers:1})`),
         /1 of 1 saved target selectable/);
+    assert.match(view.run(`speedtestTargetSummaryCount({enabled:true, available:true,
+        activeServers:23, configuredServers:23})`), /23 selectable targets/);
+    assert.match(result.cards[1].children[1].value, /No saved targets/);
+    assert.match(view.run(`speedtestTargetSummaryCount({enabled:false, available:true,
+        activeServers:0, configuredServers:8})`), /8 saved targets/);
     view.run(`speedtestProviders[0].activeServers = 0; speedtestRenderTargetProviderSummary();`);
     const empty = view.run(`$('#speedtest-target-provider-summary').children[0]`);
     assert.match(empty.children[2].value, /Check inclusion or refresh the catalog/);
@@ -2357,14 +2446,14 @@ test('catalog time is shared and reloads after a successful provider refresh', (
     failed.request('/api/speedtest/settings/refresh_servers/librespeed/0')
         .callback(undefined, 'error');
     assert.match(failed.text('#speedtest-provider-refresh-status'), /Unable to refresh/);
-    assert.equal(failed.request('/api/speedtest/service/providerlist'), undefined);
+    assert.ok(failed.request('/api/speedtest/service/providerlist'));
 
     const invalid = openView();
     invalid.run(`speedtestRefreshServers(false, 'librespeed');`);
     invalid.request('/api/speedtest/settings/refresh_servers/librespeed/0')
         .callback({}, 'success');
     assert.match(invalid.text('#speedtest-provider-refresh-status'), /Unable to refresh/);
-    assert.equal(invalid.request('/api/speedtest/service/providerlist'), undefined);
+    assert.ok(invalid.request('/api/speedtest/service/providerlist'));
 });
 
 function initializeIntegerInputs(view, group) {
@@ -2524,6 +2613,9 @@ test('autosave fails closed when controls or loaded settings are missing', () =>
 
 test('autosave serializes partial updates and keeps newer edits after an older failure', () => {
     const view = openView();
+    view.run(`speedtestProviderLoadState = 'ready'; speedtestProviders = [
+        {id:'cloudflare', enabled:true}, {id:'librespeed', enabled:true}
+    ];`);
     const network = registerAutosave(view, 'speedtest.defaultProvider', 'behavior', {value:'ookla'});
     const mode = registerAutosave(view, 'speedtest.selectionMode', 'behavior', {value:'preferred'});
     changeAutosave(network, 'cloudflare');
@@ -2562,6 +2654,9 @@ test('retry reasserts a reverted value after a partially successful schedule sav
 
 test('a timed-out save pauses newer changes until the operator retries', () => {
     const view = openView();
+    view.run(`speedtestProviderLoadState = 'ready'; speedtestProviders = [
+        {id:'cloudflare', enabled:true}, {id:'librespeed', enabled:true}
+    ];`);
     const network = registerAutosave(view, 'speedtest.defaultProvider', 'behavior', {value:'ookla'});
     changeAutosave(network, 'cloudflare');
     changeAutosave(network, 'librespeed');
@@ -2576,6 +2671,9 @@ test('a timed-out save pauses newer changes until the operator retries', () => {
 
 test('server validation on a selection clears when the selection is edited', () => {
     const view = openView();
+    view.run(`speedtestProviderLoadState = 'ready'; speedtestProviders = [
+        {id:'ookla', enabled:true}, {id:'librespeed', enabled:true}
+    ];`);
     const network = registerAutosave(view, 'speedtest.defaultProvider', 'behavior', {value:'cloudflare'});
     changeAutosave(network, 'ookla');
     view.request('/api/speedtest/settings/set').callback({
@@ -2585,6 +2683,56 @@ test('server validation on a selection clears when the selection is edited', () 
     changeAutosave(network, 'librespeed');
     assert.equal(network[0].validationMessage, '');
     assert.equal(view.request('/api/speedtest/settings/set').data.speedtest.defaultProvider, 'librespeed');
+});
+
+test('default network offers enabled providers and preserves an existing disabled preference', () => {
+    const view = openView();
+    const network = registerAutosave(view, 'speedtest.defaultProvider', 'behavior', {value:'ookla'});
+    view.run(`(() => {
+        const control = $('[id="speedtest.defaultProvider"]');
+        control.options = ['ookla', 'cloudflare', 'librespeed', 'ndt7', 'iperf3'].map(id =>
+            $('<option>').val(id));
+        control.find = () => ({each(callback) {
+            control.options.forEach(option => callback.call(option));
+        }});
+        speedtestSettingsReady = false;
+        speedtestSyncDefaultNetwork();
+        speedtestSettingsReady = true;
+        speedtestProviderLoadState = 'ready';
+        speedtestProviders = [
+            {id:'ookla', enabled:false}, {id:'cloudflare', enabled:'1'},
+            {id:'librespeed', enabled:true}, {id:'ndt7', enabled:'0'},
+            {id:'iperf3', enabled:true}
+        ];
+        speedtestSyncDefaultNetwork();
+    })()`);
+    assert.deepEqual(Array.from(network.options, option => option.prop('disabled')), [false, false, false, true, false]);
+    assert.match(view.text('#speedtest-default-network-note'), /selected default network is disabled/);
+    assert.equal(view.run(`speedtestAutosaveFields.get('speedtest.defaultProvider').saved`), 'ookla');
+    assert.equal(view.request('/api/speedtest/settings/set'), undefined);
+    changeAutosave(network, 'ndt7');
+    assert.equal(view.request('/api/speedtest/settings/set'), undefined);
+    assert.match(network[0].validationMessage, /Choose an enabled network/);
+    changeAutosave(network, 'cloudflare');
+    view.run('speedtestSyncDefaultNetwork();');
+    assert.deepEqual(Array.from(network.options, option => option.prop('disabled')), [true, false, false, true, false]);
+    assert.equal(view.text('#speedtest-default-network-note'), '');
+    assert.equal(view.request('/api/speedtest/settings/set').data.speedtest.defaultProvider, 'cloudflare');
+    view.run(`speedtestProviders.find(provider => provider.id === 'cloudflare').enabled = false;
+        speedtestSyncDefaultNetwork();`);
+    assert.match(view.text('#speedtest-default-network-note'), /selected default network is disabled/);
+    view.run(`speedtestProviders.find(provider => provider.id === 'cloudflare').enabled = true;
+        speedtestProviderBusy.add('cloudflare'); speedtestSyncDefaultNetwork();`);
+    assert.equal(network.prop('disabled'), true);
+    view.run(`speedtestProviderBusy.clear(); speedtestSyncDefaultNetwork();`);
+    assert.equal(network.prop('disabled'), false);
+    view.run(`speedtestProviderLoadState = 'error'; speedtestSyncDefaultNetwork();`);
+    assert.equal(network.prop('disabled'), true);
+    assert.match(view.text('#speedtest-default-network-note'), /Unable to verify/);
+    view.run(`speedtestProviderLoadState = 'ready'; speedtestProviders = [];
+        speedtestSyncDefaultNetwork();`);
+    assert.equal(network.prop('disabled'), true);
+    assert.match(view.text('#speedtest-default-network-note'), /Enable a network/);
 });
 
 test('reverting an edit clears its dirty state and blur commits without a change event', () => {

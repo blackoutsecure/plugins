@@ -366,6 +366,25 @@ namespace {
     $controller = new TestSettingsController();
     $controller->request = new TestRequest();
     $controller->model = new TestModel();
+    $config->values = ['ooklaConsent' => '1'];
+    foreach (['cloudflare', 'librespeed', 'ookla', 'ndt7', 'iperf3'] as $provider) {
+        $controller->request->values['speedtest'] = ['defaultProvider' => $provider];
+        expectAgreement(fn() => $controller->runSetHook(), "Disabled $provider accepted as default");
+        $controller->model->fields[$provider . 'Enabled']->setValue('1');
+        if ($provider === 'ndt7') {
+            $controller->model->fields['ndt7Consent']->setValue('1');
+        }
+        $controller->runSetHook();
+        $controller->model->fields[$provider . 'Enabled']->setValue('0');
+    }
+    $controller->request->values['speedtest'] = ['defaultProvider' => 'unknown'];
+    expectAgreement(fn() => $controller->runSetHook(), 'Unknown default provider accepted');
+    $controller->request->values['speedtest'] = ['refreshInterval' => '60'];
+    $controller->runSetHook();
+
+    $controller = new TestSettingsController();
+    $controller->request = new TestRequest();
+    $controller->model = new TestModel();
     $config->values = ['ooklaConsent' => '0', 'ooklaEnabled' => '0'];
     $controller->request->values['speedtest'] = ['ooklaConsent' => '1'];
     expectAgreement(fn() => $controller->runSetHook(), 'Ookla consent change enabled the provider without agreement');

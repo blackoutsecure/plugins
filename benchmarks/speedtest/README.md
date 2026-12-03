@@ -255,10 +255,10 @@ ls benchmarks/speedtest/work/pkg/
 ```
 
 Install the exact package produced by the build as root. For example, if the
-file is named `os-speedtest-devel-1.0_63.pkg`:
+file is named `os-speedtest-devel-1.0_64.pkg`:
 
 ```sh
-pkg add ./benchmarks/speedtest/work/pkg/os-speedtest-devel-1.0_63.pkg
+pkg add ./benchmarks/speedtest/work/pkg/os-speedtest-devel-1.0_64.pkg
 ```
 
 Use the actual filename and version from your build. The package can be named
