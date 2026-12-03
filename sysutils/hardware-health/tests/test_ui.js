@@ -1691,9 +1691,11 @@ function checkUnavailableFirmwareSample() {
     runUi();
     handlers['a[href="#hw-settings"]:shown.bs.tab']();
     assert(texts['#hw-settings-firmware-recommendation'].includes('Waiting for a hardware sample'));
-    assert(texts['#hw-catalog-report'].includes('Outcome: Identity unavailable'));
-    assert(texts['#hw-catalog-report'].includes('BIOS version: Unknown'));
-    assert(texts['#hw-catalog-report'].includes('smbios: Unknown'));
+    assert(texts['#hw-catalog-report'].includes('Outcome: Waiting for a current hardware sample'));
+    assert(texts['#hw-catalog-report'].includes('Environment: Not evaluated while waiting for sample'));
+    assert(texts['#hw-catalog-report'].includes('BIOS version: Waiting for sample'));
+    assert(texts['#hw-catalog-report'].includes('smbios: Waiting for sample'));
+    assert(texts['#hw-catalog-report'].includes('sampler: Unavailable'));
     assert(!texts['#hw-catalog-report'].includes('No error reported'));
     assert.strictEqual(texts['#hw-firmware-version'], 'Unavailable');
     assert.strictEqual(classStates['#hw-catalog-retry:hidden'], false);
@@ -1734,6 +1736,52 @@ function checkFirmwareInventoryRefresh() {
     intervals.at(-1).callback();
     assert.strictEqual(identityRequests(), before + 1, 'ordinary thermal samples do not re-read firmware evidence');
 }
+function checkFirmwareSampleRecovery() {
+    sample.meta.environment = 'physical';
+    sample.meta.page_refresh_interval_seconds = 30;
+    sample.meta.inventory_at = '2026-01-02T06:00:00Z';
+    sample.sources.sampler = 'present';
+    const available = {status: 'not_checked', environment: 'physical', inventory_status: 'present',
+        identity: {bios_vendor: 'American Megatrends', bios_version: '5.27'}, errors: [],
+        observation: {inventory_at: sample.meta.inventory_at}};
+    firmwareResult = available;
+    runUi();
+    handlers['a[href="#hw-firmware"]:shown.bs.tab']();
+    firmwareResult = {status: 'failed', environment: 'unknown', inventory_status: 'unavailable',
+        identity: {}, errors: [{source: 'sampler', code: 'unavailable',
+            message: 'Waiting for a sample using the applied settings'}]};
+    saveSettings();
+    assert.strictEqual(texts['#hw-firmware-version'], 'Unavailable');
+
+    const identityRequests = () => getRequests.filter(url => url === '/api/hardwarehealth/firmware/identity').length;
+    const before = identityRequests(), onlineBefore = ajaxRequests.length;
+    firmwareResult = available;
+    sample.sources.sampler = 'unavailable';
+    intervals.at(-1).callback();
+    assert.strictEqual(identityRequests(), before, 'a pending snapshot does not repeatedly request missing inventory');
+    sample.sources.sampler = 'present';
+    document.hidden = true;
+    intervals.at(-1).callback();
+    assert.strictEqual(identityRequests(), before, 'hidden pages do not retry pending firmware identity');
+    document.hidden = false;
+    intervals.at(-1).callback();
+    assert.strictEqual(texts['#hw-firmware-version'], '5.27',
+        'healthy sampling recovers a failed identity request even when the inventory timestamp is unchanged');
+    assert.strictEqual(identityRequests(), before + 1);
+    intervals.at(-1).callback();
+    assert.strictEqual(identityRequests(), before + 1, 'successful recovery stops further identity retries');
+    assert.strictEqual(ajaxRequests.length, onlineBefore, 'recovering local identity never runs an online catalog check');
+
+    sample.meta.page_refresh_interval_seconds = 0;
+    firmwareResult = {...available, status: 'failed', inventory_status: 'unavailable', identity: null};
+    saveSettings();
+    const disabledBefore = identityRequests();
+    firmwareResult = available;
+    documentEvents.visibilitychange();
+    assert.strictEqual(identityRequests(), disabledBefore, 'disabled page refresh does not automatically retry');
+    handlers['#hw-catalog-retry:click']();
+    assert.strictEqual(texts['#hw-firmware-version'], '5.27', 'manual retry still works with page refresh disabled');
+}
 Promise.all(blobs.map(blob => blob.text())).then(async ([json, csv, filtered, windowJson, windowCsv, guestJson, guestCsv]) => {
     const temperatureCsv = await temperatureCsvBlob.text();
     const csvRows = temperatureCsv.split('\r\n').map(line => [...line.matchAll(/"((?:[^"]|"")*)"/g)]
@@ -1765,6 +1813,7 @@ Promise.all(blobs.map(blob => blob.text())).then(async ([json, csv, filtered, wi
     checkFreshGuestFirmwareReview();
     checkUnavailableFirmwareSample();
     checkFirmwareInventoryRefresh();
+    checkFirmwareSampleRecovery();
     assert(!getRequests.some(url => url.startsWith('/api/core/firmware/')),
         'microcode reports installed packages without requesting native update status');
     console.log('Missing-source rendering, filtered exports, dashboard and firmware check smoke checks passed.');

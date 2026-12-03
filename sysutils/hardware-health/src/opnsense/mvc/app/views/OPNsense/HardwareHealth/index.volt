@@ -1221,6 +1221,7 @@ $(function () {
     }
     function renderDetectionReport(data, environment) {
         const identity = data.identity;
+        const pending = !identity && ['unavailable', 'not_exposed'].includes(data.inventory_status);
         const {reported, hasModel, matched} = catalogDetection(data, environment);
         const systems = {
             physical: 'Direct OS context; no hypervisor detected',
@@ -1228,21 +1229,24 @@ $(function () {
             container: 'FreeBSD jail or jail-backed container',
             unknown: 'Unknown'
         };
-        const outcome = !identity ? 'Identity unavailable' : environment !== 'physical' ? 'Host catalog not evaluated' :
+        const outcome = pending ? 'Waiting for a current hardware sample' :
+            !identity ? 'Identity unavailable' : environment !== 'physical' ? 'Host catalog not evaluated' :
             identity.conflicting_fields ? 'Conflicting identity' : matched ? 'Supported catalog matched' :
                 hasModel ? 'No supported catalog matched' : 'System and motherboard model not reported';
         const issues = Array.isArray(data.errors) ? data.errors : [];
-        const sources = ['virtualization', 'smbios', 'dmidecode', 'efi_secure_boot', 'efi_setup_mode'].map(name => {
+        const sources = ['sampler', 'virtualization', 'smbios', 'dmidecode', 'efi_secure_boot', 'efi_setup_mode'].map(name => {
             const issue = issues.find(item => item && item.source === name);
-            const state = issue && Object.hasOwn(sourceLabels, issue.code) ? sourceLabels[issue.code] :
-                identity && !issue ? 'No error reported' : 'Unknown';
+            const code = issue?.code || (name === 'sampler' ? data.inventory_status : null);
+            const state = code && Object.hasOwn(sourceLabels, code) ? sourceLabels[code] :
+                pending ? 'Waiting for sample' : identity && !issue ? 'No error reported' : 'Unknown';
             return name + ': ' + state;
         });
         const presence = Object.entries(firmwareFields).map(([key, label]) => {
             const available = typeof identity?.[key] === 'boolean' || reported(key);
-            return label + ': ' + (!identity ? 'Unknown' : available ? 'Reported' : 'Not reported');
+            return label + ': ' + (pending ? 'Waiting for sample' : !identity ? 'Unknown' : available ? 'Reported' : 'Not reported');
         });
-        $('#hw-catalog-report').text(['BIOS/UEFI auto-detection', 'Environment: ' + systems[environment],
+        $('#hw-catalog-report').text(['BIOS/UEFI auto-detection',
+            'Environment: ' + (pending ? 'Not evaluated while waiting for sample' : systems[environment]),
             'Outcome: ' + outcome, '', 'Field availability:', ...presence, '', 'Data sources:', ...sources].join('\n'));
         $('#hw-catalog-copy').prop('disabled', false);
         $('#hw-catalog-copy-status').text('');
@@ -1994,6 +1998,8 @@ $(function () {
         const previousEnvironment = snapshotEnvironment();
         const inventoryChanged = typeof data.meta?.inventory_at === 'string' &&
             data.meta.inventory_at !== snapshot?.meta?.inventory_at;
+        const inventoryRecovered = !firmwareLoaded && firmwareData?.inventory_status &&
+            firmwareData.inventory_status !== 'present' && data.sources?.sampler === 'present';
         snapshot = data;
         snapshotFailed = false;
         renderReaderGuidance();
@@ -2011,7 +2017,7 @@ $(function () {
         renderRange(preserveSelection);
         renderInventoryTables();
         renderFirmwareViews();
-        if (inventoryChanged && firmwareIdentityRequest > 0) {
+        if ((inventoryChanged || inventoryRecovered) && firmwareIdentityRequest > 0) {
             firmwareLoaded = false;
             loadFirmware();
         } else if (microcodeRequest > 0 && previousEnvironment !== snapshotEnvironment()) loadMicrocode();

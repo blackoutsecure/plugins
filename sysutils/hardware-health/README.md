@@ -129,7 +129,12 @@ capability flags. FreeBSD's base-system `efivar(8)` reads only the `SecureBoot`
 and `SetupMode` booleans after a confirmed UEFI boot. Unreadable state remains
 unknown; no keys, boot entries, EFI variables, or firmware are changed.
 An exact saved-inventory timestamp distinguishes these readings from a live
-scan. An open BIOS view reloads its evidence when a new inventory arrives.
+scan. Changing readers can temporarily require a new sample. Detection diagnostics
+label that state as waiting, not missing hardware identity. With automatic page
+refresh enabled, an open BIOS view reloads its evidence when a new inventory
+arrives or sampling recovers; with refresh disabled, use **Reload saved readings**.
+Generic firmware placeholders such as `Default string` are not usable system or
+motherboard identities and remain **Not reported**.
 
 Fan RPM requires an attached FreeBSD `ncthwm(4)` driver for a supported
 controller and exposed RPM sysctls. About shows the module file and running
