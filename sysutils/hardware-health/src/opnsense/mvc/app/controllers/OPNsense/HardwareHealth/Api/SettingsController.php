@@ -33,7 +33,7 @@ class SettingsController extends ApiMutableModelControllerBase
             'status' => $applied ? 'ok' : 'failed',
             'message' => $applied ?
                 gettext('Factory defaults restored and applied. Saved readings and firewall settings were preserved.') :
-                gettext('Factory defaults were saved but could not be applied. Save Settings again to retry applying them.'),
+                gettext('Factory defaults were saved but could not be applied. Use Retry saving settings to apply them.'),
         ];
     }
 

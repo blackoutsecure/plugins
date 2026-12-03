@@ -54,6 +54,10 @@ Supported catalogs can be checked on demand without a separate enable switch.
 ![Hardware Health settings](docs/hardware/screenshots/settings.png)
 
 Control local sampling, retention, display units, and optional readers.
+Changes save and apply automatically. Text edits are debounced and pending
+changes are saved in order, without replacing newer edits. Invalid values are
+not applied; failures stay visible with **Retry saving settings**. Leaving the
+page with pending or failed changes prompts a browser warning.
 
 **Restore factory defaults** in Settings resets and immediately applies every
 Hardware Health setting using the defaults shipped with the installed package.

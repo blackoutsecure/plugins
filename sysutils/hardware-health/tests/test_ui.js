@@ -94,7 +94,12 @@ assert(firmwareMarkup.includes('id="hw-firmware-source-details"') &&
     'routine source notices are collapsible and collection failures are distinct');
 const dependencySectionStart = settingsMarkup.indexOf('<section id="hw-about"');
 const exportSectionStart = settingsMarkup.indexOf('<section class="hw-detail-section" aria-labelledby="hw-export-title">');
-assert(settingsMarkup.indexOf('id="hw-save"') < dependencySectionStart && dependencySectionStart < exportSectionStart,
+assert(!settingsMarkup.includes('id="hw-save"') &&
+    settingsMarkup.includes('Changes are saved and applied automatically.') &&
+    settingsMarkup.includes('id="hw-settings-result" role="status" aria-live="polite"') &&
+    settingsMarkup.includes('id="hw-settings-retry"'),
+    'Settings automatically save with accessible progress and an error retry instead of a Save button');
+assert(settingsMarkup.indexOf('id="hw-settings-result"') < dependencySectionStart && dependencySectionStart < exportSectionStart,
     'dependencies have their own section below the settings form');
 const dependencySection = settingsMarkup.slice(dependencySectionStart, exportSectionStart);
 assert(settingsMarkup.includes('href="#hw-about"') &&
@@ -387,6 +392,8 @@ const document = {
         return {clientWidth: canvasWidth, getContext: drawingContext};
     }
 };
+let saveResponse = {result: 'saved'}, saveFailure = null, applyResponse = {status: 'ok'};
+const settingsOutcomes = [];
 const context = {$, document, window, navigator: {clipboard: {writeText(value) {
     copied.push(value);
     return Promise.resolve();
@@ -398,8 +405,18 @@ const context = {$, document, window, navigator: {clipboard: {writeText(value) {
         intervals.push(timer);
         return timer;
     }, clearInterval(timer) { timer.active = false; },
-    initHwSettings(save, callback) { saveSettings = save; reportDependencies = callback; },
-    saveFormToEndpoint(url, form, callback) { callback(); }, ajaxCall(url, data, callback) { callback({status: 'ok'}); }};
+    initHwSettings(save, callback, temperatureDisplay, applied) {
+        saveSettings = () => save(result => {
+            settingsOutcomes.push(result);
+            if (result.status === 'ok') applied();
+        });
+        reportDependencies = callback;
+    },
+    saveFormToEndpoint(url, form, callback, disableDialog, failed) {
+        assert.strictEqual(disableDialog, true, 'automatic saves show inline validation, not repeated dialogs');
+        if (saveFailure) failed(saveFailure);
+        else callback(saveResponse);
+    }, ajaxCall(url, data, callback) { callback(applyResponse); }};
 function runUi() {
     vm.runInNewContext([timelineScript, overviewScript, inventoryScript, firmwareEvidenceScript, withClientModules(script)]
         .join('\n'), {...context});
@@ -458,6 +475,26 @@ sample.meta.page_refresh_interval_seconds = 30;
 saveSettings();
 assert.strictEqual(intervals.at(-1).delay, 30000);
 assert.strictEqual(intervals.filter(timer => timer.active).length, 1, 're-enabling refresh starts only one timer');
+const requestsBeforeFailedSave = getRequests.length;
+saveFailure = {validations: {'hardwarehealth.general.interval': 'Invalid interval'}};
+saveSettings();
+assert(settingsOutcomes.at(-1).message.includes('highlighted fields'));
+saveFailure = {status: 403};
+saveSettings();
+assert(settingsOutcomes.at(-1).message.includes('access is denied'));
+saveFailure = null;
+saveResponse = {result: 'failed'};
+saveSettings();
+assert(settingsOutcomes.at(-1).message.includes('Could not confirm'));
+saveResponse = {result: 'saved'};
+applyResponse = {status: 'failed'};
+saveSettings();
+assert(settingsOutcomes.at(-1).message.includes('Settings were saved'));
+applyResponse = {};
+saveSettings();
+assert(settingsOutcomes.at(-1).message.includes('could not be confirmed'));
+assert.strictEqual(getRequests.length, requestsBeforeFailedSave, 'failed saves or applies do not refresh as successes');
+applyResponse = {status: 'ok'};
 uiFindings.visible = true;
 uiFindings.scrollHeight = 400;
 uiFindings.clientHeight = 180;

@@ -622,6 +622,7 @@
       <p>{{ lang._('Hardware reads are read-only. Serial numbers, asset tags and raw log messages are not exposed.') }}
         <a href="#hw-about">{{ lang._('About and dependencies') }}</a>.
       </p>
+      <p>{{ lang._('Changes are saved and applied automatically. Text fields save after a short pause or when you leave the field.') }}</p>
       <details class="hw-detail-section hw-native-settings">
         <summary>{{ lang._('Settings managed by OPNsense') }}</summary>
         <ul>
@@ -650,9 +651,9 @@
         <a id="hw-catalog-diagnostics-link" href="#hw-firmware-diagnostics">{{ lang._('View detection diagnostics or report an issue') }}</a>
         <button type="button" class="btn btn-link hidden" id="hw-catalog-retry">{{ lang._('Reload saved readings') }}</button>
       </div>
-      <button class="btn btn-primary" type="button" id="hw-save">{{ lang._('Save') }}</button>
       <p id="hw-settings-dependency-status" role="status" aria-live="polite"></p>
-      <p id="hw-settings-result" role="status"></p>
+      <p id="hw-settings-result" role="status" aria-live="polite"></p>
+      <button class="btn btn-default hidden" type="button" id="hw-settings-retry">{{ lang._('Retry saving settings') }}</button>
       <section class="hw-detail-section" aria-labelledby="hw-reset-title">
         <h2 id="hw-reset-title">{{ lang._('Factory defaults') }}</h2>
         <p id="hw-reset-help">{{ lang._('Restore every Hardware Health setting to the package defaults, including display units, sampling, retention, alert thresholds, optional readers, sharing and firmware references. Unsaved edits are discarded. Saved readings, existing graphs, installed packages and all other firewall settings are preserved. Normal retention cleanup still applies.') }}</p>
@@ -661,7 +662,7 @@
       <section class="hw-detail-section" aria-labelledby="hw-settings-firmware-title">
         <h2 id="hw-settings-firmware-title" tabindex="-1">{{ lang._('Firmware checks') }}</h2>
         <p id="hw-settings-firmware-selection" class="hidden"></p>
-        <p id="hw-firmware-check-help">{{ lang._('Save your catalog choice before checking. The official catalog sees your public IP; no hardware identifiers are sent, and no firmware is downloaded or installed.') }}</p>
+        <p id="hw-firmware-check-help">{{ lang._('Wait for your catalog choice to finish saving before checking. The official catalog sees your public IP; no hardware identifiers are sent, and no firmware is downloaded or installed.') }}</p>
         <button class="btn btn-link" type="button" id="hw-firmware-check" aria-describedby="hw-firmware-check-help">{{ lang._('Check BIOS/UEFI catalog') }}</button>
         <div class="hw-firmware-result" aria-live="polite">
           <h3 id="hw-firmware-status">{{ lang._('Not checked') }}</h3>
@@ -2119,12 +2120,23 @@ $(function () {
             loadFirmware();
         }
     }
-    initHwSettings(() => saveFormToEndpoint('/api/hardwarehealth/settings/set', 'frm_HwSettings', () => {
+    initHwSettings(done => saveFormToEndpoint('/api/hardwarehealth/settings/set', 'frm_HwSettings', response => {
+        if (response?.result !== 'saved') {
+            done({status: 'failed', message: 'Could not confirm that settings were saved. Retry saving your changes.'});
+            return;
+        }
         ajaxCall('/api/hardwarehealth/service/apply', {}, response => {
-            $('#hw-settings-result').text(response.status === 'ok' ? 'Settings applied.' : 'Settings saved but apply failed.');
-            if (response.status === 'ok') settingsApplied();
+            done(response?.status === 'ok' ? {status: 'ok'} : {
+                status: 'failed',
+                message: 'Settings were saved, but applying them failed or could not be confirmed. Retry saving settings.'
+            });
         });
-    }), data => {
+    }, true, response => done({
+        status: 'failed',
+        message: response?.validations ?
+            'Changes are not saved. Correct the highlighted fields.' :
+            'Could not save settings or access is denied. Retry saving your changes.'
+    })), data => {
         dependencies = data;
         if (snapshot) renderSources();
         renderReaderGuidance();

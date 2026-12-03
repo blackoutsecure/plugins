@@ -1,6 +1,7 @@
-function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
+function initHwSettings(save, onDependencies, temperatureDisplay, onApplied) {
     'use strict';
     const field = name => document.getElementById('hardwarehealth.general.' + name);
+    const controls = document.querySelectorAll('#frm_HwSettings [id^="hardwarehealth.general."]');
     const catalog = field('firmware_catalog');
     const units = field('temperature_display_unit');
     const thresholds = ['cpu_warn', 'nvme_warn', 'cpu_critical', 'nvme_critical'].map(name => {
@@ -69,9 +70,79 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
     const remembered = {};
     let loaded = false, dependencies = null, dependencyRequest = 0, settingsRequest = 0;
     let resetPending = false, resetDialogOpen = false;
+    let saveTimer = null, saving = false, dirty = false, revision = 0;
+    let savedValues = null;
+
+    function formValues() {
+        return JSON.stringify(Array.from(controls, control => [
+            control.value, control.checked,
+            control.multiple ? Array.from(control.selectedOptions, option => option.value) : null
+        ]));
+    }
+
+    function saveStatus(message, retry = false) {
+        $('#hw-settings-result').text(message);
+        $('#hw-settings-retry').toggleClass('hidden', !retry);
+    }
+
+    function deferSave(delay) {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveChanges, delay);
+    }
+
+    function changed(delay) {
+        if (!loaded || resetPending) return;
+        if (!dirty && !saving && savedValues === formValues()) return;
+        dirty = true;
+        revision++;
+        saveStatus('Changes pending...');
+        if (!resetDialogOpen) deferSave(delay);
+    }
+
+    function saveChanges() {
+        saveTimer = null;
+        if (!dirty || saving || resetPending || resetDialogOpen || !loaded) return;
+        if (!dependencies) {
+            saveStatus('Changes are not saved. Recheck dependencies under About.');
+            return;
+        }
+        if (!validateThresholds(false)) {
+            saveStatus('Changes are not saved. Correct the invalid temperature thresholds.');
+            return;
+        }
+        updateThresholds(displayedUnit);
+        dirty = false;
+        saving = true;
+        const request = revision;
+        saveStatus('Saving and applying settings...');
+        update();
+        const submittedValues = formValues();
+        for (const name of feeds) {
+            if (field(name).disabled) field(name).checked = remembered[name];
+        }
+        try {
+            save(result => {
+                saving = false;
+                if (result?.status === 'ok') savedValues = submittedValues;
+                if (request !== revision) {
+                    saveStatus('Changes pending...');
+                    if (dirty && saveTimer === null) deferSave(0);
+                } else if (result?.status === 'ok') {
+                    saveStatus('All changes saved and applied.');
+                } else {
+                    dirty = true;
+                    saveStatus(result?.message || 'Could not save settings. Retry saving your changes.', true);
+                }
+                update();
+                if (result?.status === 'ok' && onApplied) onApplied();
+            });
+        } finally {
+            update();
+        }
+    }
 
     function updateCatalog() {
-        catalog.disabled = !loaded;
+        catalog.disabled = !loaded || !dependencies || resetPending;
         $(catalog).selectpicker('refresh');
     }
 
@@ -100,9 +171,15 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
     }
 
     function update() {
-        field('page_refresh_interval').disabled = !loaded || !field('auto_refresh').checked;
-        $('#hw-save').prop('disabled', !loaded || !dependencies || resetPending);
-        if (!loaded || !dependencies) return;
+        const blocked = !loaded || !dependencies || resetPending;
+        for (const control of controls) {
+            control.disabled = blocked;
+            if (control.tagName === 'SELECT') $(control).selectpicker('refresh');
+        }
+        $('#hw-reset').prop('disabled', !loaded || saving || resetPending);
+        $('#hw-settings-retry').prop('disabled', blocked || saving);
+        if (blocked) return;
+        field('page_refresh_interval').disabled = !field('auto_refresh').checked;
         for (const [name, pkg] of Object.entries(featureCommands)) {
             const control = field(name);
             control.disabled = !dependencies[pkg];
@@ -131,19 +208,17 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
     function dependencyCheckFailed() {
         renderPackages(null);
         $('#hw-dependencies-status').text('Could not check local packages or commands. Try rechecking dependencies.');
-        $('#hw-settings-dependency-status').text('Could not check dependencies. Recheck under About before saving.');
+        $('#hw-settings-dependency-status').text('Automatic saving is paused. Recheck dependencies under About.');
         if (onDependencies) onDependencies(null);
     }
 
     function checkDependencies() {
         const request = ++dependencyRequest;
         dependencies = null;
-        $('#hw-save').prop('disabled', true);
-        for (const name of [...Object.keys(featureCommands), ...feeds]) field(name).disabled = true;
-        updateCatalog();
+        update();
         renderPackages(null, true);
         $('#hw-dependencies-status').text('Checking local packages and commands...');
-        $('#hw-settings-dependency-status').text('Checking dependencies before saving...');
+        $('#hw-settings-dependency-status').text('Checking dependencies before enabling automatic saving...');
         $.getJSON('/api/hardwarehealth/settings/dependencies').done(data => {
             if (request !== dependencyRequest) return;
             if (!data || !['smartmontools', 'dmidecode', 'curl'].every(key => typeof data[key] === 'boolean')) {
@@ -161,18 +236,18 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
             $('#hw-settings-dependency-status').text('');
             if (onDependencies) onDependencies(data);
             update();
+            if (dirty && saveTimer === null && !saving && !resetDialogOpen) deferSave(0);
         }).fail(() => {
             if (request !== dependencyRequest) return;
             dependencyCheckFailed();
         });
     }
 
-    $('#hw-save').prop('disabled', true);
-    for (const name of [...Object.keys(featureCommands), 'firmware_catalog', 'page_refresh_interval', ...feeds, ...samplerOptions]) {
-        field(name).disabled = true;
-    }
-    function loadSettings(message = '') {
+    function loadSettings(message = '', retry = false) {
         const request = ++settingsRequest;
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        dirty = false;
         loaded = false;
         update();
         $.getJSON('/api/hardwarehealth/settings/get').done(data => {
@@ -190,20 +265,24 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
             $('#hw-interface-inventory-status').text(inventoryStatus).toggleClass('hidden', !inventoryStatus);
             for (const name of feeds) remembered[name] = field(name).checked;
             loaded = true;
+            dirty = retry;
             showCatalogFeedback();
             update();
-            if (message) $('#hw-settings-result').text(message);
+            savedValues = retry ? null : formValues();
+            saveStatus(message || 'Settings save automatically.', retry);
         }).fail(loadFailed);
 
         function loadFailed() {
             if (request !== settingsRequest) return;
-            $('#hw-settings-result').text((message ? message + ' ' : '') +
-                'Settings could not be loaded or access is denied. Reload the page before saving.');
+            saveStatus((message ? message + ' ' : '') +
+                'Settings could not be loaded or access is denied. Reload the page to enable automatic saving.');
         }
     }
     loadSettings();
     $('#hw-reset').on('click', () => {
-        if (resetPending || resetDialogOpen) return;
+        if (!loaded || saving || resetPending || resetDialogOpen) return;
+        clearTimeout(saveTimer);
+        saveTimer = null;
         resetDialogOpen = true;
         BootstrapDialog.show({
             type: BootstrapDialog.TYPE_WARNING,
@@ -211,7 +290,10 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
             message: 'Reset every Hardware Health setting and discard unsaved edits? This immediately saves and applies ' +
                 'the package defaults. Saved readings, existing graphs, installed packages and other firewall settings ' +
                 'are preserved. Normal retention cleanup still applies.',
-            onhidden: () => { resetDialogOpen = false; },
+            onhidden: () => {
+                resetDialogOpen = false;
+                if (dirty && !resetPending) deferSave(0);
+            },
             buttons: [{
                 label: 'Cancel',
                 action: dialog => dialog.close()
@@ -221,17 +303,20 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
                 action: dialog => {
                     if (resetPending) return;
                     resetPending = true;
-                    $('#hw-reset').prop('disabled', true);
+                    dirty = false;
+                    revision++;
+                    clearTimeout(saveTimer);
+                    saveTimer = null;
                     update();
                     dialog.close();
-                    $('#hw-settings-result').text('Restoring factory defaults...');
+                    saveStatus('Restoring factory defaults...');
                     ajaxCall('/api/hardwarehealth/settings/reset', {confirm: 'reset'}, response => {
                         resetPending = false;
-                        $('#hw-reset').prop('disabled', false);
                         const message = response?.message ||
                             'Could not confirm the reset. Reloading saved settings; verify their values before retrying.';
-                        loadSettings(message);
-                        if (response?.result === 'saved' && response.status === 'ok' && onReset) onReset();
+                        const applied = response?.result === 'saved' && response.status === 'ok';
+                        loadSettings(message, !applied);
+                        if (applied && onApplied) onApplied();
                     });
                 }
             }]
@@ -255,16 +340,18 @@ function initHwSettings(save, onDependencies, temperatureDisplay, onReset) {
     for (const name of feeds) {
         $(field(name)).on('change', () => { remembered[name] = field(name).checked; });
     }
-    $('#hw-save').on('click', () => {
-        if (!loaded || !dependencies || resetPending || !validateThresholds(false)) return;
-        updateThresholds(displayedUnit);
-        for (const name of feeds) {
-            if (field(name).disabled) field(name).checked = remembered[name];
-        }
-        try {
-            save();
-        } finally {
-            update();
+    for (const control of controls) {
+        $(control).on('input', () => changed(700)).on('change', () => changed(0));
+    }
+    $('#hw-settings-retry').on('click', () => changed(0));
+    $('#frm_HwSettings').on('submit', event => {
+        event.preventDefault();
+        if (dirty) deferSave(0);
+    });
+    window.addEventListener('beforeunload', event => {
+        if (dirty || saving || resetPending) {
+            event.preventDefault();
+            event.returnValue = '';
         }
     });
 }
